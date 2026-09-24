@@ -142,32 +142,9 @@ CURRENT   NAME                    CLUSTER                 AUTHINFO
 
 ### Mimari
 
-```mermaid
-graph TD
-    User([Kullanıcı / Trafik Simülatörü]) -->|HTTP :30080| UI[NovaShop UI in Kind K8s]
-    UI -->|HTTP :8080| Catalog[Catalog :30081]
-    UI -->|HTTP :8080| Cart[Cart :30082]
-    UI -->|HTTP :8080| Orders[Orders :30083]
-    UI -->|HTTP :8080| Checkout[Checkout :30085]
+[![LAB-10 gözlemlenebilirlik mimarisi — tam boyut için görsele tıklayın](architecture-lab10.jpg)](architecture-lab10.jpg)
 
-    subgraph Prometheus_Grafana_Katmani ["Metrik & Alarm Katmanı (Docker / Cockpit)"]
-        Prometheus[Prometheus Server :19090] -->|Scrape NodePort 30080| UI
-        Prometheus -->|Scrape NodePort 30081| Catalog
-        Prometheus -->|Scrape NodePort 30082| Cart
-        Prometheus -->|Scrape NodePort 30083| Orders
-        Prometheus -->|Scrape NodePort 30085| Checkout
-        Prometheus -->|Docker ağı içinde :9100| NodeExp[Node Exporter<br/>Host CPU/RAM/Disk]
-        Prometheus -->|Docker ağı içinde :8080| CAdvisor[cAdvisor<br/>Konteyner Kaynakları]
-
-        Prometheus --> Alertmanager[Alertmanager<br/>Docker ağı içinde :9093]
-        Grafana[Grafana Dashboards :13000<br/>Canlı Panolar & SLO Takibi] -->|PromQL| Prometheus
-    end
-
-    subgraph Bonus_Tracing_Katmani ["Bonus: Dağıtık İzleme"]
-        OTel[OpenTelemetry Collector :4466 dış / :4318 iç] --> Jaeger[Jaeger UI :16686<br/>Waterfall Span Analizi]
-        Grafana -.->|Jaeger Veri Kaynağı| Jaeger
-    end
-```
+NovaShop servis metrikleri, Node Exporter ve cAdvisor Prometheus'a gider; Grafana panoları Prometheus'tan beslenir ve Prometheus alarmları Alertmanager'a yönlendirir. Dağıtık izler OTel Collector üzerinden Jaeger UI'da incelenir.
 
 ---
 
