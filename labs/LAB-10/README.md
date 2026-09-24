@@ -1,8 +1,51 @@
 # LAB-10-OBSERVABILITY — İleri Gözlemlenebilirlik: Prometheus, Grafana, Alertmanager ve SRE (SLI/SLA/SLO) Yönetimi
 
+> [!IMPORTANT]
+> ## Ortam Ön Koşulu — Kind için inotify sınırı
+>
+> Aynı makinede başka bir Kind/Kubernetes kümesi veya çok sayıda konteyner çalışıyorsa, Kind düğümleri `Too many open files` hatasıyla başlayamayabilir. LAB-10'a başlamadan önce bu sınırı yükseltin:
+>
+> ```bash
+> sudo sysctl -w fs.inotify.max_user_instances=512
+> printf 'fs.inotify.max_user_instances = 512\n' | sudo tee /etc/sysctl.d/99-novashop-kind.conf >/dev/null
+> sudo sysctl --system
+> ```
+>
+> Doğrulama:
+>
+> ```bash
+> sysctl fs.inotify.max_user_instances
+> # Beklenen: fs.inotify.max_user_instances = 512
+> ```
+>
+> ### İsteğe bağlı: 8 GiB swap alanı
+>
+> Swap, RAM'in yerine geçmez; disk üzerinde ek bellek alanıdır. 8 GiB'tan az RAM'i olan veya aynı anda ELK, Jenkins ve birden fazla Kind kümesi çalıştıran eğitim makinelerinde kullanılabilir. Mevcut swap alanını önce kontrol edin:
+>
+> ```bash
+> free -h
+> swapon --show
+> ```
+>
+> `/swapfile` henüz etkin değilse aşağıdaki komutlar 8 GiB swap oluşturur ve yeniden başlatmalarda etkin kalmasını sağlar:
+>
+> ```bash
+> if ! swapon --show=NAME | grep -qx '/swapfile'; then
+>   if [ ! -e /swapfile ]; then sudo fallocate -l 8G /swapfile; fi
+>   sudo chmod 600 /swapfile
+>   sudo mkswap /swapfile
+>   sudo swapon /swapfile
+> fi
+> grep -qF '/swapfile none swap sw 0 0' /etc/fstab || \
+>   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+> free -h
+> ```
+
 | Seviye | Profil / Araçlar | Açık Portlar |
 |---|---|---|
-| Orta - İleri | Prometheus, Grafana, Alertmanager, Jaeger, OTel | 19090 / 9091 (Prometheus), 13000 / 3000 (Grafana), 9093 (Alertmanager), 16686 (Jaeger) |
+| Orta - İleri | Prometheus, Grafana, Alertmanager, Jaeger, OTel | 19090 (Prometheus), 13000 (Grafana), 16686 (Jaeger), 4466 (OTel ingest) |
+
+> **Komutların çalışma dizini:** Aşağıdaki `scripts/...`, `deploy/...` ve `charts/...` yolları repo köküne göredir. Komutlardan önce `cd ~/novashop` çalıştırın. LAB-10 klasörünün içindeyseniz `cd ../..` ile köke dönün.
 
 ---
 
@@ -48,10 +91,42 @@ Modern bulut-yerlisi sistemlerin izlenmesinde 3 temel sütun ve 2 metodoloji esa
 NovaShop ekosistemindeki 5 mikroservis (**UI, Catalog, Cart, Orders, Checkout**) Kind Kubernetes kümesinde `in-memory` modda tek komutla başlatılır:
 
 ```bash
-# Kind kümesini kurun ve 5 mikroservisi birden dağıtın:
+# Repo kökünden çalıştırın. Betik lab kümesinin kubectl context'ini kendisi seçer:
+cd ~/novashop
+# Ayrı novashop-cluster kümesini kurun ve 5 mikroservisi dağıtın:
 bash scripts/setup-kind-cluster.sh
 ```
 *Doğrulama:* `kubectl get pods -n novashop` (Tüm servislerin `Running` olduğu görülür).  
+
+#### Kubernetes Cluster Seçimi
+
+`kind-novashop-cluster` yalnızca LAB-10 için oluşturulmuştur. Diğer lablarda mevcut `kind-k8s-labs` cluster'ını kullanın. Aktif context'i ve kullanılabilir cluster'ları görmek için:
+
+```bash
+kubectl config get-contexts
+```
+
+Önceki/diğer lab cluster'ına geçiş:
+
+```bash
+kubectl config use-context kind-k8s-labs
+kubectl config current-context
+```
+
+LAB-10 cluster'ına geri dönmek için:
+
+```bash
+kubectl config use-context kind-novashop-cluster
+kubectl config current-context
+```
+
+Beklenen context listesi (aktif olan satırdaki `*` işaretlidir):
+
+```text
+CURRENT   NAME                    CLUSTER                 AUTHINFO
+          kind-k8s-labs           kind-k8s-labs           kind-k8s-labs
+*         kind-novashop-cluster   kind-novashop-cluster   kind-novashop-cluster
+```
 
 #### Mikroservis Endpoint ve Metrik Port Eşleme Tablosu
 
@@ -76,20 +151,20 @@ graph TD
     UI -->|HTTP :8080| Checkout[Checkout :30085]
 
     subgraph Prometheus_Grafana_Katmani ["Metrik & Alarm Katmanı (Docker / Cockpit)"]
-        Prometheus[Prometheus Server :9091 / :19090] -->|Scrape NodePort 30080| UI
+        Prometheus[Prometheus Server :19090] -->|Scrape NodePort 30080| UI
         Prometheus -->|Scrape NodePort 30081| Catalog
         Prometheus -->|Scrape NodePort 30082| Cart
         Prometheus -->|Scrape NodePort 30083| Orders
         Prometheus -->|Scrape NodePort 30085| Checkout
-        Prometheus -->|Scrape :9100| NodeExp[Node Exporter :9100<br/>Host CPU/RAM/Disk]
-        Prometheus -->|Scrape :8081| CAdvisor[cAdvisor :8081<br/>Konteyner Kaynakları]
+        Prometheus -->|Docker ağı içinde :9100| NodeExp[Node Exporter<br/>Host CPU/RAM/Disk]
+        Prometheus -->|Docker ağı içinde :8080| CAdvisor[cAdvisor<br/>Konteyner Kaynakları]
 
-        Prometheus --> Alertmanager[Alertmanager :9093<br/>E-posta, Slack, Webhook]
-        Grafana[Grafana Dashboards :3000 / :13000<br/>Canlı Panolar & SLO Takibi] -->|PromQL| Prometheus
+        Prometheus --> Alertmanager[Alertmanager<br/>Docker ağı içinde :9093]
+        Grafana[Grafana Dashboards :13000<br/>Canlı Panolar & SLO Takibi] -->|PromQL| Prometheus
     end
 
     subgraph Bonus_Tracing_Katmani ["Bonus: Dağıtık İzleme"]
-        OTel[OpenTelemetry Collector :4318] --> Jaeger[Jaeger UI :16686<br/>Waterfall Span Analizi]
+        OTel[OpenTelemetry Collector :4466 dış / :4318 iç] --> Jaeger[Jaeger UI :16686<br/>Waterfall Span Analizi]
         Grafana -.->|Jaeger Veri Kaynağı| Jaeger
     end
 ```
@@ -100,10 +175,12 @@ graph TD
 
 | Servis | Model B: Kurumsal DNS + SSL | Model A: Doğrudan IP:Port | Kullanıcı Adı | Parola |
 |---|---|---|:---:|:---:|
-| **Grafana Panosu** | `https://${STUDENT_ID}-grafana.${DOMAIN_NAME}` | `http://<SUNUCU_IP>:3000` veya `:13000` | `admin` | `DevOps2026!` |
-| **Prometheus Web UI** | `https://${STUDENT_ID}-prometheus.${DOMAIN_NAME}` | `http://<SUNUCU_IP>:9091` veya `:19090` | - | Kimlik doğrulama yok |
-| **Alertmanager** | - | `http://<SUNUCU_IP>:9093` | - | Kimlik doğrulama yok |
-| **Jaeger UI (Tracing)** | `https://${STUDENT_ID}-jaeger.${DOMAIN_NAME}` | `http://<SUNUCU_IP>:16686` | - | Kimlik doğrulama yok |
+| **Grafana Panosu** | `http://<SUNUCU_IP>:13000` | Port `13000` | `admin` | `.env` içindeki `GRAFANA_ADMIN_PASSWORD` |
+| **Prometheus Web UI** | `http://<SUNUCU_IP>:19090` | Port `19090` | - | Kimlik doğrulama yok |
+| **Jaeger UI (Tracing)** | `http://<SUNUCU_IP>:16686` | Port `16686` | - | Kimlik doğrulama yok |
+| **OTel trace alıcısı** | `http://<SUNUCU_IP>:4466/v1/traces` | Port `4466` | - | Eğitim ağı erişimi |
+
+Alertmanager, Node Exporter ve cAdvisor host portu yayınlamaz; yalnızca Compose'un özel ağında erişilir. Bu, Nginx port listesini ve mevcut servisleri korur.
 
 ---
 
@@ -117,17 +194,20 @@ graph TD
 
 ```bash
 cd ~/novashop
-test -f .env || cp config/project.env.example .env
-sed -i 's/<SET_A_LOCAL_SECRET>/DevOps2026!/g' .env
+if [ ! -f .env ]; then
+  cp config/project.env.example .env
+  sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)|" .env
+fi
 chmod 600 .env
 
-# Prometheus, Grafana, Alertmanager, Node Exporter, cAdvisor servislerini başlatın:
-docker compose --env-file .env -p novashop-observability -f deploy/observability/docker-compose.observability.yml up -d
+# Compose yapılandırmasını doğrulayın, ardından Prometheus/Grafana/Jaeger yığınını başlatın:
+bash scripts/compose-observability.sh config
+bash scripts/compose-observability.sh up
 ```
 
 **Konteyner Durumlarını Denetleyin:**
 ```bash
-docker compose -p novashop-observability -f deploy/observability/docker-compose.observability.yml ps
+bash scripts/compose-observability.sh ps
 ```
 *Beklenen konteynerler:* `novashop-prometheus`, `novashop-grafana`, `novashop-alertmanager`, `novashop-node-exporter`, `novashop-cadvisor`.
 
@@ -138,7 +218,7 @@ docker compose -p novashop-observability -f deploy/observability/docker-compose.
 Tüm mikroservislerin Prometheus tarafından başarıyla dinlendiğini terminalden API ile sorgulayın:
 
 ```bash
-curl -s http://localhost:9091/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job): \(.health) (\(.scrapeUrl))"'
+curl -s http://localhost:19090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job): \(.health) (\(.scrapeUrl))"'
 ```
 
 *Beklenen çıktı:*
@@ -169,7 +249,7 @@ python3 scripts/simulate-traffic.py &
 
 ### BÖLÜM 2: Prometheus Web Arayüzü (UI) Kullanımı
 
-1. Tarayıcınızdan `http://<SUNUCU_IP>:9091` veya `https://${STUDENT_ID}-prometheus.${DOMAIN_NAME}` adresine gidin.
+1. Tarayıcınızdan `http://<SUNUCU_IP>:19090` adresine gidin.
 2. Üst menüden **Status > Targets** sayfasına tıklayın:
    - `novashop-ui`, `novashop-catalog`, `novashop-cart`, `novashop-orders`, `novashop-checkout` hedeflerinin yeşil **UP (1/1)** olduğunu gözlemleyin.
 3. Üst menüden **Graph** sekmesine geçin.
@@ -203,8 +283,8 @@ Aşağıdaki sorguları `Expression` alanına yapıştırıp **Execute** butonun
 
 ### BÖLÜM 3: Grafana Web Arayüzü (UI) — Manuel Pano ve Alarm Oluşturma
 
-1. Tarayıcınızda `http://<SUNUCU_IP>:3000` (veya `13000`) adresini açın.
-2. Kullanıcı adı `admin` ve şifre `DevOps2026!` ile giriş yapın.
+1. Tarayıcınızda `http://<SUNUCU_IP>:13000` adresini açın.
+2. Kullanıcı adı `admin`, şifre `.env` içindeki `GRAFANA_ADMIN_PASSWORD` değeridir.
 
 #### 3.1 Arayüzden Sıfırdan Yeni Dashboard ve Panel Oluşturma (Manuel)
 
@@ -293,7 +373,7 @@ Kullanıcı tek bir satın alma işlemi yaptığında istek arka planda `UI -> C
    python3 scripts/generate-sample-traces.py
    ```
 2. **Jaeger Web Arayüzünde Şelale (Waterfall) Analizi:**
-   - Tarayıcınızda `http://<SUNUCU_IP>:16686` veya `https://${STUDENT_ID}-jaeger.${DOMAIN_NAME}` adresini açın.
+   - Tarayıcınızda `http://<SUNUCU_IP>:16686` adresini açın.
    - **Service:** `novashop-checkout` seçin ve **Find Traces** butonuna tıklayın.
    - Gelen span bloklarına tıklayarak sürenin kaç milisaniyesinin HTTP ağ gecikmesinde, kaç milisaniyesinin iç işlemde harcandığını waterfall diyagramında analiz edin.
 
@@ -306,6 +386,5 @@ Kullanıcı tek bir satın alma işlemi yaptığında istek arka planda `UI -> C
 bash scripts/verify/verify-lab-10.sh 30080 localhost
 
 # 2. Çalışma bittiğinde kaynakları serbest bırakın:
-docker compose -p novashop-observability -f deploy/observability/docker-compose.observability.yml down -v
-pkill -f simulate-traffic || true
+bash scripts/compose-observability.sh down
 ```

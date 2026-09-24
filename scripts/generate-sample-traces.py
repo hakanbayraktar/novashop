@@ -10,7 +10,7 @@ import time
 import uuid
 import requests
 
-OTEL_ENDPOINT = "http://localhost:4318/v1/traces"
+OTEL_ENDPOINT = "http://localhost:4466/v1/traces"
 
 def hex_id(n_bytes):
     return uuid.uuid4().hex[:n_bytes * 2]

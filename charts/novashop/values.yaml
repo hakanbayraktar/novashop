@@ -39,6 +39,15 @@ ui:
     periodSeconds: 10
     timeoutSeconds: 3
     failureThreshold: 3
+  # Java uygulamasının ilk açılışı yoğun eğitim makinelerinde 30 saniyeyi aşabilir.
+  # Startup probe başarılı olana kadar liveness probe konteyneri yeniden başlatmaz.
+  startupProbe:
+    httpGet:
+      path: /actuator/health/liveness
+      port: 8080
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 30
   readinessProbe:
     httpGet:
       path: /actuator/health/readiness

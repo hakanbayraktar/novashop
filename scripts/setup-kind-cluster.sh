@@ -29,6 +29,9 @@ else
     kind create cluster --config "$CONFIG_FILE"
 fi
 
+# Always target this lab's cluster, even if another Kind cluster was active.
+kubectl config use-context "kind-${CLUSTER_NAME}"
+
 # 4. Kümeyi ve Düğümleri Doğrula
 kubectl cluster-info --context "kind-${CLUSTER_NAME}"
 echo "Düğüm Durumları:"
