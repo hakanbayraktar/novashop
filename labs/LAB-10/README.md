@@ -88,15 +88,36 @@ Modern bulut-yerlisi sistemlerin izlenmesinde 3 temel sütun ve 2 metodoloji esa
 
 ### Ön Koşullar ve Hızlı Hazırlık
 
-NovaShop ekosistemindeki 5 mikroservis (**UI, Catalog, Cart, Orders, Checkout**) Kind Kubernetes kümesinde `in-memory` modda tek komutla başlatılır:
+NovaShop ekosistemindeki 5 mikroservisi (**UI, Catalog, Cart, Orders, Checkout**) aşağıdaki aşamaları sırayla izleyerek ayrı `novashop-cluster` kümesine dağıtın. Küme düğümleri `Ready` olmadan namespace ve Helm kurulumuna geçmeyin:
 
 ```bash
-# Repo kökünden çalıştırın. Betik lab kümesinin kubectl context'ini kendisi seçer:
 cd ~/novashop
-# Ayrı novashop-cluster kümesini kurun ve 5 mikroservisi dağıtın:
-bash scripts/setup-kind-cluster.sh
+set -e
+
+# 1. LAB-10 kümesini oluşturun. Varsa yeniden oluşturmaz; diğer cluster'lara dokunmaz.
+if ! kind get clusters | grep -qx novashop-cluster; then
+  kind create cluster --config deploy/k8s/kind-cluster-config.yaml
+fi
+
+# 2. kubectl'i LAB-10 kümesine yönlendirin.
+kubectl config use-context kind-novashop-cluster
+
+# 3. Tüm düğümler hazır olana kadar bekleyin; sonra durumlarını kontrol edin.
+kubectl wait --for=condition=Ready nodes --all --timeout=5m
+kubectl get nodes -o wide
+
+# 4. Namespace'i hazırlayın.
+kubectl get namespace novashop >/dev/null 2>&1 || kubectl create namespace novashop
+
+# 5. Beş servisi dağıtın; pod'lar hazır değilse Helm 10 dakikaya kadar bekler.
+helm upgrade --install novashop charts/novashop \
+  --namespace novashop --wait --timeout 10m
+
+# 6. Kurulum sonucunu doğrulayın.
+kubectl get pods -n novashop -o wide
 ```
-*Doğrulama:* `kubectl get pods -n novashop` (Tüm servislerin `Running` olduğu görülür).  
+
+Kurulum betiğini tercih ederseniz `bash scripts/setup-kind-cluster.sh` aynı işlemleri yapar; düğümlerin `Ready` olmasını beklemeden dağıtıma geçmez.
 
 #### Kubernetes Cluster Seçimi
 
@@ -358,10 +379,17 @@ Kullanıcı tek bir satın alma işlemi yaptığında istek arka planda `UI -> C
 
 ### Doğrulama ve Cleanup
 
+`scripts/...` komutları yalnızca repo kökünde çalışır. Terminal `~/novashop/labs/LAB-10` içindeyse iki kez `cd ..` yapmayın; doğrudan repo köküne dönün:
+
 ```bash
+cd ~/novashop
+pwd
+# Beklenen: /home/student/novashop
+
 # 1. Otomatik laboratuvar doğrulama testini çalıştırın:
 bash scripts/verify/verify-lab-10.sh 30080 localhost
 
 # 2. Çalışma bittiğinde kaynakları serbest bırakın:
+# Bu komut sadece Docker Compose gözlemlenebilirlik servislerini kapatır; Kind cluster'ını silmez.
 bash scripts/compose-observability.sh down
 ```

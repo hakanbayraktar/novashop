@@ -34,7 +34,14 @@ kubectl config use-context "kind-${CLUSTER_NAME}"
 
 # 4. Kümeyi ve Düğümleri Doğrula
 kubectl cluster-info --context "kind-${CLUSTER_NAME}"
-echo "Düğüm Durumları:"
+echo "4. Bütün Kind düğümlerinin Ready olması bekleniyor (en fazla 5 dakika)..."
+if ! kubectl wait --for=condition=Ready nodes --all --timeout=5m; then
+    echo "❌ HATA: Kind düğümleri 5 dakika içinde Ready olmadı. Tanılama:" >&2
+    kubectl get nodes -o wide || true
+    kubectl get pods -n kube-system -o wide || true
+    exit 1
+fi
+echo "✅ Bütün düğümler Ready. Düğüm Durumları:"
 kubectl get nodes -o wide
 
 # 5. novashop Namespace Oluşturma
@@ -59,7 +66,7 @@ helm upgrade --install novashop "$REPO_ROOT/charts/novashop" \
   --namespace novashop \
   $HELM_EXTRA_ARGS \
   --wait \
-  --timeout 5m
+  --timeout 10m
 
 # 8. Dağıtım Durumunu Doğrulama
 echo "8. Dağıtılan kaynaklar listeleniyor..."
