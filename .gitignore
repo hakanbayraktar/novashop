@@ -47,3 +47,8 @@ troubleshoot/
 troubleshot
 scripts/instructor/
 .github/workflows/cloudflare-dns.yml
+
+# AI & Agent internal files
+.agents/
+.codex/
+AGENTS.md
