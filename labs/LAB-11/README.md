@@ -209,7 +209,7 @@ curl -s http://localhost:9200/_cluster/health | jq .
 
 ### ADIM 2: Çok Kaynaklı Log Toplama Katmanları ve İndeksler
 
-NovaShop Fluent Bit yapılandırması ([deploy/logging/fluent-bit.conf](file:///Users/hakan/devops-workspace/student-novashop/deploy/logging/fluent-bit.conf)) sunucudaki tüm günlükleri dinler:
+NovaShop Fluent Bit yapılandırması ([deploy/logging/fluent-bit.conf](../../deploy/logging/fluent-bit.conf)) sunucudaki tüm günlükleri dinler:
 
 1. **5 NovaShop Mikroservisi:** `ui`, `catalog`, `cart`, `orders`, `checkout` (JSON formatlı stdout günlükleri).
 2. **Kubernetes Podları:** Kind kümesinde `/var/log/pods/*/*/*.log` altındaki pod günlükleri (`novashop-k8s-*`).
