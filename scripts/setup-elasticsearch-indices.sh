@@ -58,6 +58,13 @@ fi
 
 for index in "${indices[@]}"; do
   curl -fsS -X PUT "${BASE_URL}/${index}" >/dev/null 2>&1 || true
+  # Fluent Bit can create an index seconds before this bootstrap script runs.
+  # Apply the single-node setting to both newly-created and pre-existing daily
+  # indices so the cluster does not remain yellow because of an unassignable
+  # replica shard.
+  curl -fsS -X PUT "${BASE_URL}/${index}/_settings" \
+    -H 'Content-Type: application/json' \
+    -d '{"index":{"number_of_replicas":0}}' >/dev/null
 done
 
 printf 'NovaShop LAB-11 index template and daily indices are ready (%s).\n' "$TODAY"
