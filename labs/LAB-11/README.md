@@ -177,6 +177,9 @@ Proje dizininde Docker Compose komutunu çalıştırın:
 ```bash
 cd ~/novashop
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d
+
+# Kararlı mapping şemasını ve günlük eğitim indekslerini oluşturun.
+bash scripts/setup-elasticsearch-indices.sh
 ```
 
 **Konteyner Durumlarını İnceleme:**
@@ -185,11 +188,85 @@ docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml 
 ```
 *Beklenen Durum:* `novashop-elasticsearch`, `novashop-kibana` ve `novashop-fluent-bit` servislerinin `running (Up)` olması.
 
+#### 1.1.1 Güvenli İlk Kurulum ve Doğrulama Akışı
+
+Aşağıdaki sıra, temiz bir öğrenci makinesinde LAB-11'i başlatmak ve log
+şemasını önce oluşturarak Elasticsearch mapping çakışmalarını önlemek için
+önerilen akıştır. Komutlar yalnızca NovaShop LAB-11 servislerini hedefler;
+Jenkins, Harbor veya başka bir laboratuvarın Compose projesini durdurmaz.
+
+```bash
+cd ~/novashop
+
+# 1. ELK bileşenlerini başlatın.
+docker compose -p novashop-logging \
+  -f deploy/logging/docker-compose.logging.yml up -d
+
+# 2. Elasticsearch hazır olana kadar sağlık durumunu kontrol edin.
+until curl -fsS http://localhost:9200/_cluster/health >/dev/null; do
+  sleep 2
+done
+
+# 3. Kararlı index template ve günlük indeksleri oluşturun.
+bash scripts/setup-elasticsearch-indices.sh
+
+# 4. Servis ve indeksleri kontrol edin.
+docker compose -p novashop-logging \
+  -f deploy/logging/docker-compose.logging.yml ps
+curl -s http://localhost:9200/_cat/indices/novashop-*?v
+```
+
+`setup-elasticsearch-indices.sh`, Docker, Kubernetes, Jenkins ve Ubuntu
+günlükleri için tek shard ve sıfır replica kullanan `novashop-lab-logs-v1`
+index template'ini kurar. Böylece tek düğümlü öğrenci ortamında indeksler
+`green` görünür.
+
+#### 1.1.2 `log` Mapping Conflict Onarımı
+
+Elasticsearch veya Fluent Bit loglarında aşağıdaki hata görünürse aynı indeks
+içinde `log` alanı hem metin hem nesne olarak yazılmaya çalışılmıştır:
+
+```text
+can't merge a non object mapping [log] with an object mapping
+```
+
+Önce Fluent Bit'in güncel yapılandırmayla çalıştığını doğrulayın. Güncel
+yapılandırma ham Docker `log` alanını `message` alanına normalleştirir.
+
+```bash
+cd ~/novashop
+docker compose -p novashop-logging \
+  -f deploy/logging/docker-compose.logging.yml restart fluent-bit
+```
+
+Ardından yalnızca **bugünün** NovaShop eğitim indekslerini silip temiz şemayla
+yeniden oluşturun. Bu komut geçmiş günlerin indekslerini ve başka laboratuvar
+verilerini silmez; ancak bugüne ait LAB-11 eğitim loglarını temizler.
+
+```bash
+bash scripts/setup-elasticsearch-indices.sh localhost:9200 --reset-today
+```
+
+Sonrasında yeni log üretip hata kaydının tekrar oluşmadığını kontrol edin:
+
+```bash
+python3 scripts/simulate-traffic.py \
+  --burst 40 --log-multiplier 2 \
+  --ui-url http://localhost:30080 \
+  --es-url http://localhost:9200 \
+  --otel-url http://localhost:4466/v1/traces
+
+docker logs --since 5m novashop-fluent-bit 2>&1 \
+  | grep -Ei 'mapping.*conflict|cannot.*merge' || echo 'Mapping conflict yok.'
+```
+
 **Elasticsearch Küme Sağlığını Sorgulama:**
 ```bash
 curl -s http://localhost:9200/_cluster/health | jq .
 ```
-*Beklenen Çıktı:*
+*Beklenen Çıktı:* Tek düğümlü eğitim ortamında `green` veya `yellow` sağlıklı
+durum kabul edilir. `yellow`, replica shard'larının ikinci bir düğüm olmadığı
+için atanamadığını gösterir; Elasticsearch'in çalışmadığı anlamına gelmez.
 ```json
 {
   "cluster_name": "docker-cluster",
@@ -389,6 +466,13 @@ bash scripts/import-kibana-dashboard.sh
 **Panoları Canlı Loglarla Besleme:**
 ```bash
 bash scripts/simulate-traffic.sh --burst 30
+
+# Docker, Kubernetes, uygulama, Jenkins ve Ubuntu host kaynaklarından daha
+# yoğun yapılandırılmış eğitim verisi üretmek için:
+bash scripts/simulate-traffic.sh --burst 250 --log-multiplier 4
+
+# İndeks, kaynak, servis, seviye ve son hataları Markdown raporuna alın:
+python3 scripts/generate-lab11-report.py
 ```
 *Bu komut; 5 mikroservis, Kubernetes podları ve Jenkins CI/CD boru hattı için gerçekçi loglar üretip Elasticsearch'e yazar.*
 
