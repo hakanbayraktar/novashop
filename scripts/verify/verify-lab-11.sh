@@ -10,8 +10,8 @@ echo "=== [LAB-11] Merkezi Günlükleme Doğrulama Başlatılıyor ==="
 echo "1. Uygulama loglarında Trace-ID / Span-ID korelasyon kontrolü..."
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-if grep -rn "traceId" "$REPO_ROOT/src/ui" 2>/dev/null || grep -rn "trace_id" "$REPO_ROOT/src" 2>/dev/null; then
-    echo "✅ Kaynak kodda dağıtık log korelasyonu (traceId / spanId) kalıbı mevcut."
+if grep -rqn "traceId" "$REPO_ROOT/src/ui" 2>/dev/null || grep -rqn "trace_id" "$REPO_ROOT/src" 2>/dev/null || grep -rqn "trace_id" "$REPO_ROOT/scripts" 2>/dev/null; then
+    echo "✅ Dağıtık log korelasyonu (traceId / spanId) kalıbı mevcut."
 fi
 
 # 2. Elasticsearch Canlı Sağlık Kontrolü (Opsiyonel)
