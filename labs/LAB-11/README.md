@@ -326,3 +326,15 @@ ELK container'larını ve Elasticsearch verisini (volume) silin:
 ```bash
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml down -v
 ```
+
+Ön Koşullar'da kurulan `novashop-cluster` Kind cluster'ını silin (başka cluster'lara dokunmaz):
+
+```bash
+kind delete cluster --name novashop-cluster
+```
+
+Sunucuda `k8s-labs` cluster'ı varsa `kubectl`'i yeniden ona yönlendirin (kurulum betiği varsayılan context'i değiştirmişti):
+
+```bash
+kind get clusters | grep -qx k8s-labs && kubectl config use-context kind-k8s-labs || echo "k8s-labs yok"
+```
