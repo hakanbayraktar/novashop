@@ -18,13 +18,33 @@ Trafik ve iz üreten Python betikleri `requests` modülünü kullanır; kurun:
 sudo apt-get install -y python3-requests
 ```
 
-Lab'ın kullandığı portlar boş olmalıdır. Bu komut doluysa portu tutan süreci gösterir, boşsa `Portlar boş` yazar:
+**Port uyarısı:** Bu lab aşağıdaki host portlarını kullanır; başka bir lab veya container bu portları tutuyorsa ilgili adım başlamaz.
+
+| Port | Servis | Erişim |
+|---|---|---|
+| 13000 | Grafana | Tarayıcı (alan adı yuvası) |
+| 19090 | Prometheus | Tarayıcı (alan adı yuvası) |
+| 16686 | Jaeger UI | Yalnızca sunucu içi (`127.0.0.1`); tarayıcıdan SSH tüneliyle |
+| 4466 | OTel Collector (OTLP HTTP) | Yalnızca sunucu içi (`127.0.0.1`) |
+| 30080-30085 | Kind NodePort'ları (NovaShop servisleri) | Sunucu içi; Prometheus bu portlardan metrik çeker |
+
+Portların boş olduğunu kontrol edin; doluysa portu tutan süreç görünür, boşsa `Portlar boş` yazar:
 
 ```bash
 ss -ltnp | grep -E ':(13000|19090|16686|4466|3008[0-5]) ' || echo "Portlar boş"
 ```
 
-Doluysa o portu kullanan lab'ı/container'ı kapatın; Grafana (13000) ve Prometheus (19090) portları açılamazsa 2. adım hata verir.
+Doluysa portu tutan container'ı bulun ve durdurun (ör. 13000 ve 19090'ı başka bir Kind cluster'ı tutuyorsa o cluster'ın node container'ları):
+
+```bash
+docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E ':(13000|19090|16686|4466|3008[0-5])->' || echo "Portları tutan container yok"
+```
+
+Sunucuda `k8s-labs` Kind cluster'ı çalışıyorsa 13000 ve 19090 portlarını kendi izleme lab'ı için tutar. LAB-10 bitene kadar node container'larını durdurun (Temizlik adımında geri başlatılır); cluster yoksa komut bir şey yapmaz:
+
+```bash
+docker ps --format '{{.Names}}' | grep -qx k8s-labs-control-plane && docker stop k8s-labs-control-plane k8s-labs-worker k8s-labs-worker2 || echo "k8s-labs çalışmıyor"
+```
 
 Kind node'larının `Too many open files` hatası vermemesi için inotify sınırını yükseltin (kalıcıdır):
 
@@ -165,13 +185,13 @@ echo "http://$(curl -s ifconfig.me):19090"
 Panolarda veri olması için UI'ya sürekli istek gönderen simülatörü arka planda başlatın. `--es-url ""` Elasticsearch'e log göndermeyi kapatır (bu lab'da gerekmez), `--otel-url` izleri OTel Collector'ın 4466 portuna yollar; çıktı `/tmp/novashop-traffic.log` dosyasına yazılır:
 
 ```bash
-nohup python3 scripts/simulate-traffic.py --continuous --ui-url http://localhost:30080 --es-url "" --otel-url http://localhost:4466/v1/traces > /tmp/novashop-traffic.log 2>&1 &
+nohup python3 -u scripts/simulate-traffic.py --continuous --ui-url http://localhost:30080 --es-url "" --otel-url http://localhost:4466/v1/traces > /tmp/novashop-traffic.log 2>&1 &
 ```
 
-Simülatörün istek attığını kontrol edin:
+Birkaç saniye sonra simülatörün istek attığını kontrol edin:
 
 ```bash
-tail -n 5 /tmp/novashop-traffic.log
+sleep 10; tail -n 5 /tmp/novashop-traffic.log
 ```
 
 ### 5. PromQL ile RED ve USE sorguları
@@ -231,7 +251,7 @@ node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100
 Grafana adresini yazdırın:
 
 ```bash
-echo "http://$(curl -s ifconfig.me):13000"
+echo "https://$(hostname)-grafana.devopsatolyesi.com"
 ```
 
 Kullanıcı adı `admin`; parolayı `.env` dosyasından okuyun:
@@ -298,11 +318,13 @@ Bir dakika içinde Grafana'daki `SLO - Başarı Oranı` kadranı yeşilden sarı
 python3 scripts/generate-sample-traces.py
 ```
 
-Jaeger adresini yazdırın; tarayıcıda açıp **Service** olarak `novashop-ui` seçin ve **Find Traces**'e tıklayın. Bir ize tıklayınca hangi serviste ne kadar süre harcandığı şelale (waterfall) görünümünde açılır:
+Jaeger UI yalnızca sunucu içinde (`127.0.0.1:16686`) açıktır. Kendi bilgisayarınızda yeni bir terminalde SSH tüneli açın (`<KULLANICI>` ve `<SUNUCU>` yerine kendi bilgilerinizi yazın; terminal açık kaldığı sürece tünel çalışır):
 
 ```bash
-echo "http://$(curl -s ifconfig.me):16686"
+ssh -N -L 16686:127.0.0.1:16686 <KULLANICI>@<SUNUCU>
 ```
+
+Tarayıcıda http://localhost:16686 adresini açın, **Service** olarak `novashop-ui` seçin ve **Find Traces**'e tıklayın. Bir ize tıklayınca hangi serviste ne kadar süre harcandığı şelale (waterfall) görünümünde açılır.
 
 ### 9. Otomatik doğrulama
 
@@ -332,4 +354,23 @@ LAB-10 Kind cluster'ını silin (başka cluster'lara dokunmaz):
 
 ```bash
 kind delete cluster --name novashop-cluster
+```
+
+Ön Koşullar'da `k8s-labs`'ı durdurduysanız geri başlatın; önce control-plane, sonra worker'lar:
+
+```bash
+docker start k8s-labs-control-plane && docker start k8s-labs-worker k8s-labs-worker2
+```
+
+`kubectl`'i yeniden `k8s-labs` cluster'ına yönlendirin (LAB-10 varsayılan context'i değiştirmişti):
+
+```bash
+kubectl config use-context kind-k8s-labs
+```
+
+API server'ın açılmasını bekleyip node'ların `Ready` olduğunu doğrulayın (yeniden başlatma sonrası API server birkaç saniye `Forbidden` döner):
+
+```bash
+until kubectl get nodes >/dev/null 2>&1; do sleep 3; done
+kubectl wait --for=condition=Ready nodes --all --timeout=180s
 ```

@@ -17,10 +17,24 @@ Trafik ve log üreten Python betikleri `requests` modülünü kullanır; kurun:
 sudo apt-get install -y python3-requests
 ```
 
-Lab'ın kullandığı portlar boş olmalıdır (Elasticsearch 9200, Kibana 15601, Fluent Bit 24224). Doluysa portu tutan süreç görünür, boşsa `Portlar boş` yazar:
+**Port uyarısı:** Bu lab aşağıdaki host portlarını kullanır; başka bir lab veya container bu portları tutuyorsa ELK başlamaz.
+
+| Port | Servis | Erişim |
+|---|---|---|
+| 9200 | Elasticsearch REST API | Sunucu içinden (`curl http://localhost:9200`) |
+| 15601 | Kibana | Tarayıcı (alan adı yuvası) |
+| 24224 | Fluent Bit forward (TCP/UDP) | Sunucu içinden; Docker fluentd logging driver |
+
+Portların boş olduğunu kontrol edin; doluysa portu tutan süreç görünür, boşsa `Portlar boş` yazar:
 
 ```bash
 ss -ltnp | grep -E ':(9200|15601|24224) ' || echo "Portlar boş"
+```
+
+Doluysa portu tutan container'ı bulun ve o lab'ı kapatın (ör. başka bir ELK lab'ı):
+
+```bash
+docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E ':(9200|15601|24224)->' || echo "Portları tutan container yok"
 ```
 
 Pod loglarının toplanması için NovaShop servisleri `novashop-cluster` Kind cluster'ında çalışıyor olmalıdır. Bu cluster'ın config dosyası pod log dizinlerini (`/var/log/containers`, `/var/log/pods`) host'a bağlar; Fluent Bit logları buradan okur. Cluster yoksa kurun (LAB-10'daki kurulumla aynıdır):
@@ -104,7 +118,7 @@ curl -s http://localhost:9200/_cluster/health | jq '{status, number_of_nodes}'
 Kibana adresini yazdırın ve tarayıcıda açın; ilk açılış 1-2 dakika sürebilir:
 
 ```bash
-echo "http://$(curl -s ifconfig.me):15601"
+echo "https://$(hostname)-kibana.devopsatolyesi.com"
 ```
 
 ### 2. Log üretme ve indeksleri kontrol etme
@@ -252,7 +266,7 @@ bash scripts/simulate-traffic.sh --burst 250 --log-multiplier 4 --ui-url http://
 Pano adresini yazdırın:
 
 ```bash
-echo "http://$(curl -s ifconfig.me):15601/app/dashboards#/view/novashop-central-logging"
+echo "https://$(hostname)-kibana.devopsatolyesi.com/app/dashboards#/view/novashop-central-logging"
 ```
 
 İndeks, kaynak, servis, seviye ve son hataları özetleyen Markdown raporu üretin (dosya yolu çıktıda yazar):
