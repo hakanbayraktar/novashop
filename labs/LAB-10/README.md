@@ -374,3 +374,15 @@ API server'ın açılmasını bekleyip node'ların `Ready` olduğunu doğrulayı
 until kubectl get nodes >/dev/null 2>&1; do sleep 3; done
 kubectl wait --for=condition=Ready nodes --all --timeout=180s
 ```
+
+Yeniden başlatma sonrası bazı pod'lar API server açılana kadar birkaç kez yeniden başlar ve 1-2 dakikada kendiliğinden düzelir. Bir dakika bekleyip `Running`/`Completed` olmayan pod'ları listeleyin:
+
+```bash
+sleep 60; kubectl get pods -A --no-headers | grep -vE 'Running|Completed' || echo "Tüm pod'lar çalışıyor"
+```
+
+Listede hâlâ pod varsa ait olduğu deployment'ı yeniden başlatın (`<NAMESPACE>` ve `<DEPLOYMENT>` listedeki pod'un namespace'i ve adının son iki parçası çıkarılmış hali):
+
+```bash
+kubectl rollout restart deployment -n <NAMESPACE> <DEPLOYMENT>
+```
