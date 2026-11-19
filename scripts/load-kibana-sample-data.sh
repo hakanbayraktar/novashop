@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-KIBANA_URL="${1:-http://localhost:5601}"
+KIBANA_URL="${1:-http://localhost:15601}"
 echo "==> Kibana Hazır Örnek Veri Setleri Yükleniyor: $KIBANA_URL"
 
 load_sample() {

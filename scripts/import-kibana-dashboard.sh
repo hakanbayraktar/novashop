@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 DASHBOARD_FILE="$REPO_ROOT/deploy/logging/kibana/novashop-central-logging-dashboard.json"
 
-KIBANA_URL="${1:-http://localhost:5601}"
+KIBANA_URL="${1:-http://localhost:15601}"
 echo "==> Kibana Merkezi Loglama Dashboard içe aktarılıyor: $KIBANA_URL"
 
 if [ ! -f "$DASHBOARD_FILE" ]; then
@@ -35,5 +35,5 @@ RESPONSE=$(curl -s -X POST \
 echo "✅ Dashboard başarıyla oluşturuldu: $(echo "$RESPONSE" | grep -o '"title":"[^"]*"' || echo "OK")"
 echo "=============================================================================="
 echo "🔗 Kibana Panosuna Doğrudan Erişim Linki:"
-echo "   http://localhost:5601/app/dashboards#/view/novashop-central-logging"
+echo "   http://localhost:15601/app/dashboards#/view/novashop-central-logging"
 echo "=============================================================================="

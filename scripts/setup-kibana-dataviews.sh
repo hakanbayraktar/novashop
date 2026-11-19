@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-KIBANA_URL="${1:-http://localhost:5601}"
+KIBANA_URL="${1:-http://localhost:15601}"
 echo "==> Kibana Data Views yapılandırması başlatılıyor: $KIBANA_URL"
 
 # Kibana hazır olana kadar bekle

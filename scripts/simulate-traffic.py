@@ -385,7 +385,7 @@ def main():
     parser.add_argument("--error-burst", action="store_true", help="SLO alarmını tetikleyecek yoğun hata enjeksiyonu")
     parser.add_argument("--log-multiplier", type=int, default=2, help="Her trafik isteği için üretilecek log olay çarpanı (Varsayılan: 2)")
     parser.add_argument("--ui-url", default="http://localhost:8888", help="NovaShop UI URL (Varsayılan: http://localhost:8888)")
-    parser.add_argument("--es-url", default="http://localhost:9200", help="Elasticsearch URL (Varsayılan: http://localhost:9200)")
+    parser.add_argument("--es-url", default="http://localhost:9200", help="Elasticsearch URL (Varsayılan: http://localhost:9200; boş verilirse log gönderilmez)")
     parser.add_argument("--otel-url", default="http://localhost:4318/v1/traces", help="OTel Traces URL")
 
     args = parser.parse_args()
@@ -412,12 +412,13 @@ def main():
             print(f"\n--- [Döngü #{cycle}] Canlı veri akışı üretiliyor... ---")
 
         simulate_http_traffic(ui_target, args.burst, inject_errors=args.error_burst)
-        simulate_elasticsearch_logs(args.es_url, args.burst * args.log_multiplier, inject_errors=args.error_burst)
+        if args.es_url:
+            simulate_elasticsearch_logs(args.es_url, args.burst * args.log_multiplier, inject_errors=args.error_burst)
         simulate_jaeger_traces(args.otel_url, max(5, args.burst // 3), inject_errors=args.error_burst)
 
         print("\n🎉 Tüm veriler başarıyla enjekte edildi!")
-        print("   • Grafana: http://localhost:3000 (RED ve e-ticaret metrikleri güncellendi)")
-        print("   • Kibana:  http://localhost:5601 (Discover ve Dashboard logları güncellendi)")
+        print("   • Grafana: http://localhost:13000 (RED ve e-ticaret metrikleri güncellendi)")
+        print("   • Kibana:  http://localhost:15601 (Discover ve Dashboard logları güncellendi)")
         print("   • Jaeger:  http://localhost:16686 (Yeni izler eklendi)")
 
         if not args.continuous:
