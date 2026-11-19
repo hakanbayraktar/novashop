@@ -33,18 +33,18 @@ nodes:
     labels:
       tier: presentation
       node.kubernetes.io/instance-type: worker-1
+    # Pod logları host'ta node'a özel dizinde tutulur (Fluent Bit buradan okur).
+    # Node'lar aynı /var/log/pods dizinini paylaşırsa kubelet'ler birbirinin loglarını siler.
     extraMounts:
-      - hostPath: /var/log/containers
-        containerPath: /var/log/containers
-      - hostPath: /var/log/pods
+      - hostPath: /var/log/novashop-kind/worker1
         containerPath: /var/log/pods
 
   - role: worker
     labels:
       tier: application
       node.kubernetes.io/instance-type: worker-2
+    # Pod logları host'ta node'a özel dizinde tutulur (Fluent Bit buradan okur).
+    # Node'lar aynı /var/log/pods dizinini paylaşırsa kubelet'ler birbirinin loglarını siler.
     extraMounts:
-      - hostPath: /var/log/containers
-        containerPath: /var/log/containers
-      - hostPath: /var/log/pods
+      - hostPath: /var/log/novashop-kind/worker2
         containerPath: /var/log/pods

@@ -356,6 +356,12 @@ LAB-10 Kind cluster'ını silin (başka cluster'lara dokunmaz):
 kind delete cluster --name novashop-cluster
 ```
 
+Kind worker'larının host'a yazdığı pod log dizinini silin:
+
+```bash
+sudo rm -rf /var/log/novashop-kind
+```
+
 Ön Koşullar'da `k8s-labs`'ı durdurduysanız geri başlatın; önce control-plane, sonra worker'lar:
 
 ```bash

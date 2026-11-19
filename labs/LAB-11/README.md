@@ -37,7 +37,7 @@ Doluysa portu tutan container'ı bulun ve o lab'ı kapatın (ör. başka bir ELK
 docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E ':(9200|15601|24224)->' || echo "Portları tutan container yok"
 ```
 
-Pod loglarının toplanması için NovaShop servisleri `novashop-cluster` Kind cluster'ında çalışıyor olmalıdır. Bu cluster'ın config dosyası pod log dizinlerini (`/var/log/containers`, `/var/log/pods`) host'a bağlar; Fluent Bit logları buradan okur. Cluster yoksa kurun (LAB-10'daki kurulumla aynıdır):
+Pod loglarının toplanması için NovaShop servisleri `novashop-cluster` Kind cluster'ında çalışıyor olmalıdır. Bu cluster'ın config dosyası her worker'ın pod log dizinini host'ta ayrı bir klasöre (`/var/log/novashop-kind/worker1`, `worker2`) bağlar; Fluent Bit logları buradan okur. Cluster yoksa kurun (LAB-10'daki kurulumla aynıdır):
 
 ```bash
 bash scripts/setup-kind-cluster.sh
@@ -54,7 +54,7 @@ kubectl get pods -n novashop
 ```mermaid
 flowchart LR
     subgraph Host["Sunucu"]
-        Pods["Kind novashop pod logları<br/>/var/log/containers/*_novashop_*.log"]
+        Pods["Kind novashop pod logları<br/>/var/log/novashop-kind/*/novashop_*"]
         Sys["Ubuntu<br/>/var/log/syslog, /var/log/auth.log"]
         Drv["Docker container'ları<br/>fluentd logging driver :24224"]
         Sim["scripts/simulate-traffic.py<br/>örnek uygulama ve Jenkins logları"]
@@ -70,7 +70,7 @@ flowchart LR
 
 | Kaynak | Nasıl toplanır | İndeks |
 |---|---|---|
-| NovaShop pod logları | Fluent Bit `tail`: `/var/log/containers/*_novashop_*.log` (yalnızca `novashop` namespace'i) | `novashop-k8s-*` |
+| NovaShop pod logları | Fluent Bit `tail`: `/var/log/novashop-kind/*/novashop_*/*/*.log` (yalnızca `novashop` namespace'i) | `novashop-k8s-*` |
 | Ubuntu sistem logları | Fluent Bit `tail`: `/var/log/syslog`, `/var/log/auth.log` | `novashop-ubuntu-*` |
 | Docker container logları | Fluent Bit `forward` (:24224); yalnızca fluentd logging driver ile log gönderen container'lar | `novashop-docker-*` |
 | Jenkins CI/CD logları | **Simülasyon:** `scripts/simulate-traffic.py` örnek pipeline logu yazar; gerçek Jenkins container'ı okunmaz | `novashop-jenkins-*` |
@@ -123,7 +123,7 @@ echo "https://$(hostname)-kibana.devopsatolyesi.com"
 
 ### 2. Log üretme ve indeksleri kontrol etme
 
-UI'ya istek gönderip Elasticsearch'e örnek uygulama, Kubernetes, Jenkins ve Ubuntu logları yazın. Her istek için 2 log olayı üretilir; izler OTel adresine gönderilir (LAB-10 yığını kapalıysa iz adımı sessizce atlanır):
+UI'ya istek gönderip Elasticsearch'e örnek uygulama, Kubernetes, Jenkins ve Ubuntu logları yazın. Her istek için 2 log olayı üretilir. İzler OTel adresine gönderilir; LAB-10 yığını kapalıysa çıktıda `0/N dağıtık iz` yazar, bu lab için sorun değildir:
 
 ```bash
 python3 scripts/simulate-traffic.py --burst 40 --log-multiplier 2 --ui-url http://localhost:30080 --es-url http://localhost:9200 --otel-url http://localhost:4466/v1/traces
@@ -133,6 +133,12 @@ Fluent Bit'in mapping hatası almadığını kontrol edin:
 
 ```bash
 docker logs --since 5m novashop-fluent-bit 2>&1 | grep -Ei 'mapping.*conflict|cannot.*merge' || echo "Mapping conflict yok."
+```
+
+Fluent Bit'in gerçek pod loglarını topladığını kontrol edin; simülatör kayıtlarında `trace_id` vardır, Fluent Bit'in okuduğu pod loglarında yoktur. Sayı 0'dan büyük olmalıdır:
+
+```bash
+sleep 10; curl -s 'http://localhost:9200/novashop-k8s-*/_count?q=NOT%20_exists_:trace_id' | jq .count
 ```
 
 İndeksleri ve doküman sayılarını listeleyin:
@@ -331,6 +337,12 @@ docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml 
 
 ```bash
 kind delete cluster --name novashop-cluster
+```
+
+Kind worker'larının host'a yazdığı pod log dizinini silin:
+
+```bash
+sudo rm -rf /var/log/novashop-kind
 ```
 
 Sunucuda `k8s-labs` cluster'ı varsa `kubectl`'i yeniden ona yönlendirin (kurulum betiği varsayılan context'i değiştirmişti):
