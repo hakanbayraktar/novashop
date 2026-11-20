@@ -4,7 +4,7 @@
 
 - Elasticsearch ve Kibana'yı kurup log index'leri için şablon tanımlamak.
 - Fluent Bit ile Kind pod loglarını ve Ubuntu sistem loglarını Elasticsearch'e göndermek.
-- Kibana'da data view, Discover (KQL ve `trace_id` korelasyonu), Lens panosu ve log alarmı kurmak.
+- Kibana'da data view, Discover (KQL ve `trace_id` korelasyonu) ve Lens panosu kurmak.
 
 ## Ön Koşullar
 
@@ -83,7 +83,7 @@ flowchart LR
     Sys --> FB
     FB --> ES[("Elasticsearch :9200<br/>novashop-k8s-*<br/>novashop-ubuntu-*<br/>novashop-docker-*<br/>novashop-jenkins-*")]
     Sim -->|_bulk API| ES
-    ES --> KB["Kibana :15601<br/>Discover, Lens, Alerting"]
+    ES --> KB["Kibana :15601<br/>Discover, Lens"]
 ```
 
 | Kaynak | Nasıl gelir | Index | Gerçek mi? |
@@ -114,7 +114,7 @@ Yığının tanımı `deploy/logging/docker-compose.logging.yml` dosyasındadır
 - `xpack.security.enabled=false`: kullanıcı ve parola yoktur, HTTP ile erişilir. Yalnız eğitim içindir; gerçek ortamda güvenlik açık kalır.
 - `-Xms512m -Xmx512m`: Java heap 512 MB'ta sabittir; sunucudaki diğer lab'lara bellek kalır.
 
-Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır. `XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY`, Kibana'nın alarm kurallarını şifreleyerek saklamasını sağlar; tanımlı değilse Adım 10'da **Create rule** düğmesi çıkmaz.
+Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır.
 
 Yalnız Elasticsearch ve Kibana'yı başlatın. Fluent Bit sonra başlatılır: önce Adım 2'deki index template'i kurulmalıdır; aksi halde Fluent Bit index'leri varsayılan ayarlarla (1 replica) açar ve tek node'lu cluster `yellow` kalır.
 
@@ -464,29 +464,7 @@ echo "https://$(hostname)-kibana.devopsatolyesi.com/app/dashboards#/view/novasho
 python3 scripts/generate-lab11-report.py
 ```
 
-### 10. Log tabanlı alarm
-
-Son 5 dakikada `level: "ERROR"` olan log sayısı 5'i geçerse alarm verir. KQL filtresi gerektiği için **Elasticsearch query** kural türü kullanılır (**Index threshold** türü KQL filtresi desteklemez).
-
-1. **Management > Stack Management > Alerts and Insights > Rules > Create rule**.
-2. **Name:** `Kritik Mikroservis Hata Alarmı`.
-3. **Select rule type** listesini aşağı kaydırın; **STACK RULES** grubunda **Elasticsearch query**'ye tıklayın. Arama kutusuna yazmak türü seçmez; tıklamadan form açılmaz ve **Save** `Rule type is required` hatası verir.
-4. **Select a query type:** **KQL or Lucene**.
-5. **Select a data view:** varsayılan gelen `Kibana Sample Data eCommerce`'e tıklayıp `novashop-*` data view'ını seçin (`NovaShop — Tüm Loglar` ya da betiğin kurduğu `NovaShop — Tüm Sistem Logları`).
-6. **Define your query:** `level: "ERROR"`.
-7. **Set the group, threshold, and time window:** ifadenin parçalarına tıklayarak **WHEN** `count()` **IS ABOVE** `5` **FOR THE LAST** `5 minutes` yapın.
-8. **Check every** `1 minute`. Bildirim kanalı (Actions) bu labda gerekmez.
-9. **Save**.
-
-Hata yoğun log ve istek üreterek kuralı tetikleyin:
-
-```bash
-bash scripts/simulate-traffic.sh --error-burst --burst 25 --ui-url http://localhost:30080
-```
-
-1-2 dakika içinde **Rules** sayfasında kuralın durumu `Active` olur ve **Alerts** sekmesinde yeni uyarı görünür.
-
-### 11. Otomatik doğrulama
+### 10. Otomatik doğrulama
 
 Elasticsearch, index'ler ve yapılandırmayı kontrol eden betiği çalıştırın:
 
