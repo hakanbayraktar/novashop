@@ -114,7 +114,7 @@ Yığının tanımı `deploy/logging/docker-compose.logging.yml` dosyasındadır
 - `xpack.security.enabled=false`: kullanıcı ve parola yoktur, HTTP ile erişilir. Yalnız eğitim içindir; gerçek ortamda güvenlik açık kalır.
 - `-Xms512m -Xmx512m`: Java heap 512 MB'ta sabittir; sunucudaki diğer lab'lara bellek kalır.
 
-Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır.
+Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır. `XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY`, Kibana'nın alarm kurallarını şifreleyerek saklamasını sağlar; tanımlı değilse Adım 10'da **Create rule** düğmesi çıkmaz.
 
 Yalnız Elasticsearch ve Kibana'yı başlatın. Fluent Bit sonra başlatılır: önce Adım 2'deki index template'i kurulmalıdır; aksi halde Fluent Bit index'leri varsayılan ayarlarla (1 replica) açar ve tek node'lu cluster `yellow` kalır.
 

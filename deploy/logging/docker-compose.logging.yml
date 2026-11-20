@@ -25,6 +25,9 @@ services:
       - "15601:5601"
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      # Alerting kurallari sifreli saklanir; anahtar yoksa "Create rule" cikmaz.
+      # En az 32 karakter. Yalniz egitim icin sabit; gercek ortamda gizli tutulur.
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:-novashop-lab11-alerting-key-0123456789}
     depends_on:
       - elasticsearch
     deploy:
