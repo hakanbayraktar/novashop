@@ -13,6 +13,7 @@ import argparse
 import datetime
 import json
 import random
+import socket
 import sys
 import time
 import uuid
@@ -137,6 +138,8 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
 
     def add(index, document):
         nonlocal indexed
+        # Fluent Bit'in topladigi gercek loglardan ayirmak icin isaretlenir.
+        document["simulated"] = True
         bulk_lines.append(json.dumps({"index": {"_index": index}}))
         bulk_lines.append(json.dumps(document))
         indexed += 1
@@ -217,7 +220,7 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
             "trace_id": trace_id,
             "log_source": "ubuntu_system",
             "event_category": "host",
-            "host": {"name": "student102", "os": {"name": "Ubuntu"}},
+            "host": {"name": socket.gethostname(), "os": {"name": "Ubuntu"}},
             "process": {"name": host_process}
         })
 

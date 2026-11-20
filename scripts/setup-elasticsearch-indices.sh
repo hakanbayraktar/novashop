@@ -41,6 +41,7 @@ template_body='{
         "@timestamp": { "type": "date" },
         "message": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 1024 } } },
         "log_source": { "type": "keyword" },
+        "simulated": { "type": "boolean" },
         "service": { "type": "keyword" },
         "level": { "type": "keyword" },
         "trace_id": { "type": "keyword" },
