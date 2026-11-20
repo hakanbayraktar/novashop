@@ -425,9 +425,23 @@ SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir.
    sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) / sum(rate(http_server_requests_seconds_count[30d])) * 100
    ```
 
-2. Değerin `%` ile gösterilmesi için birimini ayarlayın: sağdaki **Search options** kutusuna `Unit` yazın, **Choose** menüsüne tıklayın, **Misc**'in üzerine gelin ve **Percent (0-100)**'ü seçin.
+2. Değerin `%` ile gösterilmesi için birimini ayarlayın. Sorgu 0-100 arası bir sayı döndürür; birim seçilmezse kadranda yalnız `86.5` gibi bir sayı görünür.
 
-   ![Unit seçimi](images/07-panel3-unit.png){width=75%}
+   a. Sağdaki **Search options** kutusuna `Unit` yazın (1). Altında yalnız **Unit** alanı kalır; **Choose** menüsüne tıklayın (2).
+
+   ![Unit: arama](images/33-unit-1-search.png){width=75%}
+
+   b. Birim kategorileri listelenir. **Misc**'in üzerine gelin (3); sağda yeni bir liste açılır.
+
+   ![Unit: Misc](images/34-unit-2-misc.png){width=75%}
+
+   c. Sağdaki listeden **Percent (0-100)**'ü seçin (4). `Percent (0.0-1.0)` 0-1 arası değerler içindir, onu seçmeyin.
+
+   ![Unit: Percent](images/35-unit-3-percent.png){width=75%}
+
+   d. **Unit** alanında `Percent (0-100)` yazar (5) ve kadrandaki değer `%` ile gösterilir.
+
+   ![Unit: sonuç](images/36-unit-4-result.png){width=75%}
 3. **Search options** kutusuna `Min` yazın (1) ve **Min** alanına `98` girin (2). Kadran 98-100 aralığını gösterir; böylece %99 ile %99.9 arasındaki fark görünür olur.
 
    ![Min](images/24-slo-min.png){width=75%}
