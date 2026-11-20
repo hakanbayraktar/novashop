@@ -129,9 +129,10 @@ until curl -fsS http://localhost:9200/_cluster/health >/dev/null 2>&1; do sleep 
 curl -s http://localhost:9200 | jq -r .version.number
 ```
 
-Kibana adresini yazdırın ve tarayıcıda açın; ilk açılış 1-2 dakika sürebilir. Parola sorulmaz; karşılama ekranında **Explore on my own**'a tıklayın:
+Kibana'nın tamamen açılmasını bekleyin (1-2 dk), `hazır` yazınca adresini yazdırıp tarayıcıda açın. Kibana açılırken sayfayı açarsanız tarayıcı eksik eklenti listesi alır ve `Definition of plugin ... not found` hatası görünür. Parola sorulmaz; karşılama ekranında **Explore on my own**'a tıklayın:
 
 ```bash
+until curl -s http://localhost:15601/api/status | grep -q '"level":"available"'; do sleep 3; done; echo hazır
 echo "https://$(hostname)-kibana.devopsatolyesi.com"
 ```
 
