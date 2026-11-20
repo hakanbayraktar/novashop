@@ -344,7 +344,7 @@ Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No dat
    100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)
    ```
 
-10. Sağ paneldeki **Search options** kutusuna `Unit` yazın (1). **Choose** menüsünde **Misc** (2) > **Percent (0-100)** (3) seçin; değer `%` ile gösterilir.
+10. Değerin `%` ile gösterilmesi için birimini ayarlayın. Sağ paneldeki **Search options** kutusuna `Unit` yazın (1); altında **Unit** alanı ve **Choose** yazan bir menü kalır. **Choose**'a tıklayın, açılan listede **Misc**'in (2) üzerine gelin ve sağda açılan listeden **Percent (0-100)**'ü (3) seçin.
 
     ![Unit seçimi](images/07-panel3-unit.png){width=75%}
 
@@ -425,7 +425,9 @@ SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir.
    sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) / sum(rate(http_server_requests_seconds_count[30d])) * 100
    ```
 
-2. **Unit**'i 6.3'teki gibi **Misc > Percent (0-100)** yapın.
+2. Değerin `%` ile gösterilmesi için birimini ayarlayın: sağdaki **Search options** kutusuna `Unit` yazın, **Choose** menüsüne tıklayın, **Misc**'in üzerine gelin ve **Percent (0-100)**'ü seçin.
+
+   ![Unit seçimi](images/07-panel3-unit.png){width=75%}
 3. **Search options** kutusuna `Min` yazın (1) ve **Min** alanına `98` girin (2). Kadran 98-100 aralığını gösterir; böylece %99 ile %99.9 arasındaki fark görünür olur.
 
    ![Min](images/24-slo-min.png){width=75%}
@@ -484,7 +486,17 @@ Jaeger UI yalnızca sunucu içinde (`127.0.0.1:16686`) açıktır. Kendi bilgisa
 ssh -N -L 16686:127.0.0.1:16686 <KULLANICI>@<SUNUCU>
 ```
 
-Tarayıcıda http://localhost:16686 adresini açın, **Service** olarak `novashop-ui` seçin ve **Find Traces**'e tıklayın. Bir ize tıklayınca hangi serviste ne kadar süre harcandığı şelale (waterfall) görünümünde açılır.
+1. Tarayıcıda http://localhost:16686 adresini açın. **Service** menüsünden `novashop-ui`'yi seçin (1) ve **Find Traces**'e (2) tıklayın.
+
+   ![Jaeger arama](images/30-jaeger-search.png){width=75%}
+
+2. Sağda son izler listelenir. Üstteki grafikte her nokta bir izdir; yukarıdakiler yavaş, kırmızılar hatalı isteklerdir. Listeden bir ize (3) tıklayın; `2 Errors` etiketli izler hata içerir.
+
+   ![İz listesi](images/31-jaeger-results.png){width=75%}
+
+3. İz, şelale (waterfall) görünümünde açılır (4). Her satır bir servistir; çubuğun uzunluğu o serviste harcanan süreyi gösterir. Örnekte `POST /order/submit` isteği 338 ms sürmüş; bunun 113 ms'si `novashop-checkout`'ta, 77 ms'si veritabanı yazmasında geçmiştir.
+
+   ![İz ayrıntısı](images/32-jaeger-trace.png){width=75%}
 
 ### 9. Otomatik doğrulama
 
