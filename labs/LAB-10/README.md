@@ -417,13 +417,30 @@ Spring servislerinde 5xx oranı %5'i geçerse alarm verir. Grafana kuralı her d
 
 ### 7. SLO ve hata bütçesi
 
-SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir. 6.3'teki panoya bir **Gauge** paneli ekleyin; sorgu Spring servislerinde 5xx olmayan isteklerin oranını verir:
+SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir.
 
-```promql
-sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) / sum(rate(http_server_requests_seconds_count[30d])) * 100
-```
+1. 6.3'teki panoda **Add > Visualization** ile yeni panel açın, panel türünü **Gauge** yapın, **Title** `SLO - Başarı Oranı` yazın. **Code** moduna geçip sorguyu yapıştırın; sorgu Spring servislerinde 5xx olmayan isteklerin oranını verir:
 
-**Unit** `Percent (0-100)`, **Min** `98`, **Max** `100`; **Thresholds**: taban kırmızı, `99` sarı, `99.9` yeşil. Paneli `SLO - Başarı Oranı` adıyla kaydedin.
+   ```promql
+   sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) / sum(rate(http_server_requests_seconds_count[30d])) * 100
+   ```
+
+2. **Unit**'i 6.3'teki gibi **Misc > Percent (0-100)** yapın.
+3. **Search options** kutusuna `Min` yazın (1) ve **Min** alanına `98` girin (2). Kadran 98-100 aralığını gösterir; böylece %99 ile %99.9 arasındaki fark görünür olur.
+
+   ![Min](images/24-slo-min.png){width=75%}
+
+4. **Search options** kutusuna `Max` yazın (3) ve **Max** alanına `100` girin (4).
+
+   ![Max](images/25-slo-max.png){width=75%}
+
+5. **Search options** kutusuna `Thresholds` yazın (5). Varsayılan `80` değerini `99` yapıp rengine tıklayın ve sarıyı seçin (7). **+ Add threshold** ile eklenen satırı `99.9` yapıp yeşil seçin (6). **Base** rengini kırmızı yapın (8). **Apply** ile panoya dönüp panoyu kaydedin.
+
+   ![Thresholds](images/26-slo-thresholds.png){width=75%}
+
+6. Hata yokken kadran %100 ve yeşildir:
+
+   ![SLO önce](images/27-slo-before.png){width=75%}
 
 UI'nın `/utility/status/500` endpoint'i her çağrıda gerçek HTTP 500 döner. 200 adet 500 hatası üreterek hata bütçesini tüketin:
 
@@ -437,7 +454,21 @@ Hataların Prometheus'a ulaştığını kontrol edin (0'dan büyük bir sayı d�
 curl -s 'http://localhost:19090/api/v1/query' --data-urlencode 'query=sum(http_server_requests_seconds_count{job="novashop-ui",status="500"})' | jq -r '.data.result[0].value[1]'
 ```
 
-Bir dakika içinde Grafana'daki `SLO - Başarı Oranı` kadranı yeşilden sarıya/kırmızıya döner; 6.4'teki alarm `Firing` durumuna geçer.
+Bir dakika içinde `SLO - Başarı Oranı` kadranı %99.9'un altına düşer ve sarıya döner: hata bütçesi tükenmiştir.
+
+![SLO sonra](images/28-slo-after.png){width=75%}
+
+6.4'teki alarm bu sırada yalnız `Pending` olur ve bir dakika sonra `Normal`'e döner. Alarm kuralının **Pending period** değeri `5m`'dir: koşul 5 dakika kesintisiz sürmeden alarm `Firing` olmaz. Kısa bir hata patlaması alarm üretmez; gerçek ortamda da istenen budur.
+
+`Firing` durumunu görmek için 6.5 dakika boyunca saniyede 5 hata üretin; komut bitince kendiliğinden durur:
+
+```bash
+end=$((SECONDS+390)); while [ $SECONDS -lt $end ]; do curl -s -o /dev/null http://localhost:30080/utility/status/500; sleep 0.2; done
+```
+
+Komut çalışırken **Alerting > Alert rules** sayfasında kural önce `Pending`, yaklaşık 5 dakika sonra `Firing` olur:
+
+![Alarm Firing](images/29-slo-alert-firing.png){width=75%}
 
 ### 8. Dağıtık izler (OTel Collector ve Jaeger)
 
