@@ -269,11 +269,72 @@ Panolar provisioning ile otomatik yüklenir, içe aktarma gerekmez. Sol menüden
 
 #### 6.2 Sıfırdan pano oluşturma
 
-1. **Dashboards > New > New dashboard > + Add visualization**'a tıklayın, veri kaynağı olarak **Prometheus**'u seçin.
-2. **Panel 1 (Time series):** Query `sum by (job) (rate(http_server_requests_seconds_count[1m]))`, **Legend** `{{job}}`, **Title** `Mikroservis İstek Hızları (RPS)`. **Apply**.
-3. **Panel 2 (Stat):** **Add > Visualization**. Query `sum(http_server_requests_seconds_count{status=~"2.."})`, panel tipi **Stat**, **Title** `Toplam Başarılı İstek (2xx)`. **Apply**.
-4. **Panel 3 (Gauge):** Query `100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)`, panel tipi **Gauge**, **Standard options > Unit** `Percent (0-100)`, **Thresholds** `80` sarı / `90` kırmızı, **Title** `Sunucu CPU Tüketimi`. **Apply**.
-5. Sağ üstte **Save dashboard**'a tıklayıp `NovaShop Canlı İzleme` adıyla kaydedin.
+**Yeni pano ve veri kaynağı**
+
+1. **Dashboards > New > New dashboard**'a, ardından **+ Add visualization**'a (1) tıklayın.
+
+   ![Add visualization](images/01-add-visualization.png){width=75%}
+
+2. **Select data source** penceresinde **Prometheus**'u (2) seçin. Panel düzenleme ekranı açılır.
+
+   ![Prometheus seçimi](images/02-datasource.png){width=75%}
+
+**Panel 1: istek hızı (Time series)**
+
+3. Sorgu satırının sağındaki **Code**'a (3) tıklayın ve sorguyu kutuya (4) yapıştırın. Kutunun dışına tıklayınca grafik çizilir:
+
+   ```promql
+   sum by (job) (rate(http_server_requests_seconds_count[1m]))
+   ```
+
+4. Sorgunun altındaki **Options**'ı açın; **Legend** menüsünde **Custom**'ı seçip `{{job}}` yazın (5). Çizgiler `novashop-cart`, `novashop-orders` gibi servis adlarıyla etiketlenir.
+5. Sağ paneldeki **Title** alanına (6) `Mikroservis İstek Hızları (RPS)` yazın ve sağ üstte **Apply**'a (7) basın.
+
+   ![Panel 1](images/03-panel1.png){width=75%}
+
+**Panel 2: başarılı istek sayısı (Stat)**
+
+6. Pano ekranında üstteki **Add**'e (1), ardından **Visualization**'a (2) tıklayın.
+
+   ![Add > Visualization](images/04-add-visualization-menu.png){width=75%}
+
+7. **Code** moduna geçip sorguyu yapıştırın:
+
+   ```promql
+   sum(http_server_requests_seconds_count{status=~"2.."})
+   ```
+
+8. Sağ üstteki panel türü menüsüne (`Time series` yazar) tıklayın (1) ve listeden **Stat**'ı (2) seçin. **Title** `Toplam Başarılı İstek (2xx)`, sonra **Apply**.
+
+   ![Panel türü menüsü](images/05-panel2-picker.png){width=75%}
+
+   ![Stat seçimi](images/06-panel2-stat.png){width=75%}
+
+**Panel 3: CPU kullanımı (Gauge)**
+
+9. **Add > Visualization** ile yeni panel açın, **Code** moduna geçip sorguyu yapıştırın; panel türünü **Gauge** yapın ve **Title** `Sunucu CPU Tüketimi` yazın:
+
+   ```promql
+   100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)
+   ```
+
+10. Sağ paneldeki **Search options** kutusuna `Unit` yazın (1). **Choose** menüsünde **Misc** (2) > **Percent (0-100)** (3) seçin; değer `%` ile gösterilir.
+
+    ![Unit seçimi](images/07-panel3-unit.png){width=75%}
+
+11. **Search options** kutusuna `Thresholds` yazın (4). Varsayılan `80` eşiği kırmızıdır: rengine tıklayıp sarı yapın, **+ Add threshold** (5) ile `90` ekleyip kırmızı yapın. Sonra **Apply**.
+
+    ![Thresholds](images/08-panel3-thresholds.png){width=75%}
+
+**Panoyu kaydetme**
+
+12. Üst çubuktaki disket simgesine, **Save dashboard**'a (1) tıklayın.
+
+    ![Save dashboard](images/09-dashboard.png){width=75%}
+
+13. **Title** alanına `NovaShop Canlı İzleme` yazın (2) ve **Save**'e (3) basın.
+
+    ![Kaydetme](images/10-save.png){width=75%}
 
 #### 6.3 Alarm kuralı
 
