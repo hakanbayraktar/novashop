@@ -469,11 +469,14 @@ python3 scripts/generate-lab11-report.py
 Son 5 dakikada `level: "ERROR"` olan log sayısı 5'i geçerse alarm verir. KQL filtresi gerektiği için **Elasticsearch query** kural türü kullanılır (**Index threshold** türü KQL filtresi desteklemez).
 
 1. **Management > Stack Management > Alerts and Insights > Rules > Create rule**.
-2. **Rule type:** `Elasticsearch query`.
-3. **Query type:** `KQL or Lucene`; **Data view:** `NovaShop — Tüm Loglar`; **Query:** `level: "ERROR"`.
-4. **WHEN** `count()` **IS ABOVE** `5` **FOR THE LAST** `5 minutes`.
-5. **Name:** `Kritik Mikroservis Hata Alarmı`; **Check every** `1 minute`.
-6. **Save**.
+2. **Name:** `Kritik Mikroservis Hata Alarmı`.
+3. **Select rule type** listesini aşağı kaydırın; **STACK RULES** grubunda **Elasticsearch query**'ye tıklayın. Arama kutusuna yazmak türü seçmez; tıklamadan form açılmaz ve **Save** `Rule type is required` hatası verir.
+4. **Select a query type:** **KQL or Lucene**.
+5. **Select a data view:** varsayılan gelen `Kibana Sample Data eCommerce`'e tıklayıp `novashop-*` data view'ını seçin (`NovaShop — Tüm Loglar` ya da betiğin kurduğu `NovaShop — Tüm Sistem Logları`).
+6. **Define your query:** `level: "ERROR"`.
+7. **Set the group, threshold, and time window:** ifadenin parçalarına tıklayarak **WHEN** `count()` **IS ABOVE** `5` **FOR THE LAST** `5 minutes` yapın.
+8. **Check every** `1 minute`. Bildirim kanalı (Actions) bu labda gerekmez.
+9. **Save**.
 
 Hata yoğun log ve istek üreterek kuralı tetikleyin:
 
