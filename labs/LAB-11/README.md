@@ -8,8 +8,14 @@
 
 ## Ön Koşullar
 
-- Docker ve Docker Compose v2, `kind`, `kubectl`, `helm`, `curl`, `jq`, `python3`. Komutlar repo kökünden çalıştırılır (`cd ~/novashop`).
+- Docker ve Docker Compose v2, `kind`, `kubectl`, `helm`, `curl`, `jq`, `python3`.
 - ELK yaklaşık 2.5 GB RAM kullanır; ağır başka lab'ları kapatın.
+
+Bütün komutlar repo kökünden çalıştırılır:
+
+```bash
+cd ~/novashop
+```
 
 Trafik ve log üreten Python betikleri `requests` modülünü kullanır; kurun:
 
