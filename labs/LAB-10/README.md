@@ -346,7 +346,7 @@ Grafana adı yalnız ilk kayıtta sorar; sonradan pano ayarlarından değiştiri
    ![Dashboard settings](images/11-settings-gear.png){width=75%}
 
 2. **General** sekmesindeki **Title** alanına (2) `NovaShop Canlı İzleme` yazın.
-3. Sağ üstte **Save dashboard**'a, açılan pencerede **Save**'e basın.
+3. Sağ üstte **Save dashboard**'a (3), açılan pencerede **Save**'e basın.
 
    ![Title değiştirme](images/12-settings-title.png){width=75%}
 
