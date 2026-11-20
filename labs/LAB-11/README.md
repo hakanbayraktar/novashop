@@ -257,10 +257,17 @@ Fluent Bit'i başlatın:
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d fluent-bit
 ```
 
-Logunda hata olmadığını kontrol edin; okumaya başladığı her dosya için `inotify_fs_add` satırı görünür:
+Logunda hata olmadığını ve hangi dosyaları okuduğunu kontrol edin. Okumaya başladığı her dosya için bir `inotify_fs_add` satırı görünür: `syslog`, `auth.log` ve 5 pod'un log dosyası, toplam 7 satır. `error` içeren satır olmamalıdır:
 
 ```bash
-docker logs --tail 20 novashop-fluent-bit 2>&1 | grep -Ei 'error|inotify_fs_add'
+docker logs novashop-fluent-bit 2>&1 | grep -Ei 'error|inotify_fs_add'
+```
+
+```text
+[2026/11/20 05:18:11] [ info] [input:tail:tail.2] inotify_fs_add(): inode=32880 watch_fd=1 name=/var/log/syslog
+[2026/11/20 05:18:11] [ info] [input:tail:tail.3] inotify_fs_add(): inode=32894 watch_fd=1 name=/var/log/auth.log
+[2026/11/20 05:18:11] [ info] [input:tail:tail.1] inotify_fs_add(): inode=2448311 watch_fd=1 name=/var/log/novashop-kind/worker1/novashop_novashop-cart-755bf4c8...
+...
 ```
 
 Fluent Bit'in açtığı index'leri listeleyin. `novashop-k8s-<bugün>` `green` olmalı ve belge sayısı 0'dan büyük olmalıdır; `novashop-ubuntu-<bugün>` syslog'a yeni satır yazıldıkça birkaç saniye içinde gelir:
