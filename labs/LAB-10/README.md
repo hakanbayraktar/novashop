@@ -267,7 +267,33 @@ Panolar provisioning ile otomatik yüklenir, içe aktarma gerekmez. Sol menüden
 - **NovaShop** klasörü: `NovaShop — Microservices RED & Business Overview`, `NovaShop — Docker Containers & Host Overview`, `JVM (Micrometer)`
 - **NovaShop Alerts** klasörü: `NovaShop — Alerting & Health Center`
 
-#### 6.2 Sıfırdan pano oluşturma
+#### 6.2 grafana.com'dan ID ile pano içe aktarma
+
+grafana.com'da topluluğun paylaştığı binlerce hazır pano vardır; her birinin bir ID'si olur. ID'yi yazınca Grafana panoyu indirir, siz yalnız veri kaynağını seçersiniz. Aşağıdaki panolar bu labın metrikleriyle doludur:
+
+| ID | Pano | Gösterdiği |
+|---|---|---|
+| `1860` | Node Exporter Full | Sunucunun CPU, bellek, disk ve ağ kullanımı (node-exporter) |
+| `12900` | SpringBoot APM Dashboard | Spring servislerinin JVM heap, GC, CPU ve HTTP istekleri |
+| `19004` | Spring Boot 3.x Statistics | Spring servisleri için JVM, HikariCP ve HTTP istatistikleri |
+
+1. **Dashboards > New > Import**'a tıklayın. **Find and import dashboards** kutusuna ID'yi (1), ör. `12900`, yazıp **Load**'a (2) basın.
+
+   ![Pano ID](images/20-import-id.png){width=75%}
+
+2. **Prometheus** kutusunda (3) veri kaynağını seçip **Import**'a (4) basın. `1860` veri kaynağını pano içinden seçtiği için bu kutu çıkmaz; doğrudan **Import**'a basın.
+
+   ![Import seçenekleri](images/21-import-options.png){width=75%}
+
+3. Pano açılır. Üstteki açılır menülerle (Instance, Application gibi) servis seçebilirsiniz.
+
+   ![SpringBoot APM Dashboard](images/22-springboot-apm.png){width=75%}
+
+   ![Node Exporter Full](images/23-node-exporter-full.png){width=75%}
+
+Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No data` görünüyorsa pano, bu labın metriklerinde olmayan bir etiket bekliyordur; ör. `14282` (cAdvisor exporter) bu yüzden boş gelir.
+
+#### 6.3 Sıfırdan pano oluşturma
 
 **Yeni pano ve veri kaynağı**
 
@@ -352,7 +378,7 @@ Grafana adı yalnız ilk kayıtta sorar; sonradan pano ayarlarından değiştiri
 
 </details>
 
-#### 6.3 Alarm kuralı
+#### 6.4 Alarm kuralı
 
 Spring servislerinde 5xx oranı %5'i geçerse alarm verir. Grafana kuralı her dakika çalıştırır: sorgu (A) oranı hesaplar, **Reduce** (B) son değeri alır, **Threshold** (C) bu değeri eşikle karşılaştırır.
 
@@ -391,7 +417,7 @@ Spring servislerinde 5xx oranı %5'i geçerse alarm verir. Grafana kuralı her d
 
 ### 7. SLO ve hata bütçesi
 
-SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir. 6.2'deki panoya bir **Gauge** paneli ekleyin; sorgu Spring servislerinde 5xx olmayan isteklerin oranını verir:
+SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir. 6.3'teki panoya bir **Gauge** paneli ekleyin; sorgu Spring servislerinde 5xx olmayan isteklerin oranını verir:
 
 ```promql
 sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) / sum(rate(http_server_requests_seconds_count[30d])) * 100
@@ -411,7 +437,7 @@ Hataların Prometheus'a ulaştığını kontrol edin (0'dan büyük bir sayı d�
 curl -s 'http://localhost:19090/api/v1/query' --data-urlencode 'query=sum(http_server_requests_seconds_count{job="novashop-ui",status="500"})' | jq -r '.data.result[0].value[1]'
 ```
 
-Bir dakika içinde Grafana'daki `SLO - Başarı Oranı` kadranı yeşilden sarıya/kırmızıya döner; 6.3'teki alarm `Firing` durumuna geçer.
+Bir dakika içinde Grafana'daki `SLO - Başarı Oranı` kadranı yeşilden sarıya/kırmızıya döner; 6.4'teki alarm `Firing` durumuna geçer.
 
 ### 8. Dağıtık izler (OTel Collector ve Jaeger)
 
