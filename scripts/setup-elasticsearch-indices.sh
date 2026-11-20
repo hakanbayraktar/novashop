@@ -13,7 +13,19 @@ if [[ "$RESET_TODAY" != "" && "$RESET_TODAY" != "--reset-today" ]]; then
   exit 2
 fi
 
-curl -fsS --connect-timeout 5 "${BASE_URL}/_cluster/health" >/dev/null
+# Elasticsearch `up -d` sonrasında 20-60 sn içinde istek kabul eder; en çok
+# WAIT_SECONDS (varsayılan 120) saniye bekle.
+WAIT_SECONDS="${WAIT_SECONDS:-120}"
+deadline=$((SECONDS + WAIT_SECONDS))
+printf 'Elasticsearch bekleniyor (%s)...\n' "$BASE_URL"
+until curl -fsS --connect-timeout 2 "${BASE_URL}/_cluster/health" >/dev/null 2>&1; do
+  if (( SECONDS >= deadline )); then
+    printf 'HATA: Elasticsearch %s sn içinde %s adresinde hazır olmadı.\n' "$WAIT_SECONDS" "$BASE_URL" >&2
+    printf 'Kontrol: docker logs --tail 50 novashop-elasticsearch\n' >&2
+    exit 1
+  fi
+  sleep 2
+done
 
 template_body='{
   "index_patterns": ["novashop-docker-*", "novashop-k8s-*", "novashop-jenkins-*", "novashop-ubuntu-*"],

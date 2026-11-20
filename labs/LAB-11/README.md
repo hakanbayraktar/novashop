@@ -87,13 +87,7 @@ Elasticsearch, Kibana ve Fluent Bit'i başlatın:
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d
 ```
 
-Elasticsearch istek kabul edene kadar bekleyin (komut hazır olunca döner):
-
-```bash
-until curl -fsS http://localhost:9200/_cluster/health >/dev/null; do sleep 2; done
-```
-
-Tüm `novashop-*` indeksleri için tek shard / sıfır replica kullanan index template'i ve bugünün indekslerini oluşturun. Tek node'lu ortamda indeksler böylece `green` olur ve `log` alanı çakışması yaşanmaz:
+Tüm `novashop-*` indeksleri için tek shard / sıfır replica kullanan index template'i ve bugünün indekslerini oluşturun. Betik önce Elasticsearch istek kabul edene kadar en çok 120 sn bekler; süre dolarsa hata mesajıyla çıkar. Tek node'lu ortamda indeksler böylece `green` olur ve `log` alanı çakışması yaşanmaz:
 
 ```bash
 bash scripts/setup-elasticsearch-indices.sh
