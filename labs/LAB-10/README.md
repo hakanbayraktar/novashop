@@ -494,10 +494,20 @@ Komut çalışırken **Alerting > Alert rules** sayfasında kural önce `Pending
 python3 scripts/generate-sample-traces.py
 ```
 
-Jaeger UI yalnızca sunucu içinde (`127.0.0.1:16686`) açıktır. Kendi bilgisayarınızda yeni bir terminalde SSH tüneli açın (`<KULLANICI>` ve `<SUNUCU>` yerine kendi bilgilerinizi yazın; terminal açık kaldığı sürece tünel çalışır):
+Jaeger UI yalnızca sunucu içinde (`127.0.0.1:16686`) açıktır. Kendi bilgisayarınızın terminalinde arka planda çalışan bir SSH tüneli açın (`<KULLANICI>` ve `<SUNUCU>` yerine kendi bilgilerinizi yazın):
 
 ```bash
-ssh -N -L 16686:127.0.0.1:16686 <KULLANICI>@<SUNUCU>
+ssh -f -N -L 16686:127.0.0.1:16686 <KULLANICI>@<SUNUCU>
+```
+
+- `-L 16686:127.0.0.1:16686`: bilgisayarınızın 16686 portuna gelen bağlantıyı sunucunun içindeki Jaeger'a taşır.
+- `-N`: sunucuda komut çalıştırmaz, yalnız tüneli tutar.
+- `-f`: tüneli arka plana alır; komut terminali hemen geri verir.
+
+İşiniz bitince tüneli kapatın:
+
+```bash
+pkill -f "16686:127.0.0.1:16686"
 ```
 
 1. Tarayıcıda http://localhost:16686 adresini açın. **Service** menüsünden `novashop-ui`'yi seçin (1) ve **Find Traces**'e (2) tıklayın.
