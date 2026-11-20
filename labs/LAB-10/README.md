@@ -336,16 +336,58 @@ Panolar provisioning ile otomatik yüklenir, içe aktarma gerekmez. Sol menüden
 
     ![Kaydetme](images/10-save.png){width=75%}
 
+<details>
+<summary><strong>Pano <code>New dashboard</code> adıyla kaydedildiyse adını değiştirme</strong></summary>
+
+Grafana adı yalnız ilk kayıtta sorar; sonradan pano ayarlarından değiştirilir.
+
+1. Panoyu açın, üst çubuktaki dişli simgesine, **Dashboard settings**'e (1) tıklayın.
+
+   ![Dashboard settings](images/11-settings-gear.png){width=75%}
+
+2. **General** sekmesindeki **Title** alanına (2) `NovaShop Canlı İzleme` yazın.
+3. Sağ üstte **Save dashboard**'a, açılan pencerede **Save**'e basın.
+
+   ![Title değiştirme](images/12-settings-title.png){width=75%}
+
+</details>
+
 #### 6.3 Alarm kuralı
 
-Spring servislerinde 5xx oranı %5'i geçerse alarm verir.
+Spring servislerinde 5xx oranı %5'i geçerse alarm verir. Grafana kuralı her dakika çalıştırır: sorgu (A) oranı hesaplar, **Reduce** (B) son değeri alır, **Threshold** (C) bu değeri eşikle karşılaştırır.
 
-1. **Alerting > Alert rules > + New alert rule**'a tıklayın.
-2. **Rule name:** `NovaShopHighErrorRateAlert`.
-3. **Query (A):** `sum(rate(http_server_requests_seconds_count{status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count[1m])) * 100`
-4. **Condition:** `A` **IS ABOVE** `5`.
-5. **Folder:** yeni `NovaShop Manual Alerts`; **Evaluation group:** yeni `ecommerce-errors`, aralık `1m`.
-6. **Save rule and exit**.
+1. Sol menüden **Alerting > Alert rules**'u açın ve **+ New alert rule**'a (1) tıklayın.
+
+   ![New alert rule](images/13-new-alert-rule.png){width=75%}
+
+2. **1. Enter alert rule name** bölümündeki **Name** alanına `NovaShopHighErrorRateAlert` yazın (2).
+3. **2. Define query and alert condition** bölümünde sorgu A'nın sağındaki **Code**'a (3) tıklayın ve sorguyu kutuya (4) yapıştırın:
+
+   ```promql
+   sum(rate(http_server_requests_seconds_count{status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count[1m])) * 100
+   ```
+
+   ![Ad ve sorgu](images/14-alert-name-query.png){width=75%}
+
+4. Aşağıdaki **Expressions** kısmında **C Threshold** kutusunda **IS ABOVE** değerini `0`'dan `5`'e çevirin (5).
+
+   ![Threshold](images/15-alert-threshold.png){width=75%}
+
+5. **3. Set evaluation behavior** bölümünde:
+   - **Folder** yanındaki **+ New folder**'a tıklayıp `NovaShop Manual Alerts` adını verin, **Create**'e basın (6).
+   - **Evaluation group** yanındaki **+ New evaluation group**'a tıklayın. Açılan pencerede ad `ecommerce-errors` (7), aralık `1m` (8) yazıp **Create**'e basın.
+
+   ![Evaluation group](images/16-alert-group-dialog.png){width=75%}
+
+   ![Folder ve group](images/17-alert-folder-group.png){width=75%}
+
+6. Sayfanın sağ üstündeki **Save rule and exit**'e (9) basın.
+
+   ![Save rule and exit](images/18-alert-save.png){width=75%}
+
+7. Kural **Alert rules** listesinde `NovaShop Manual Alerts > ecommerce-errors` altında görünür; 5xx oranı %5'in altındayken durumu `Normal`'dır.
+
+   ![Kural listede](images/19-alert-list.png){width=75%}
 
 ### 7. SLO ve hata bütçesi
 
