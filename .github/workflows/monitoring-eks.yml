@@ -1,6 +1,10 @@
 name: "03 - Monitoring & Logging Dağıtımı"
 
 on:
+  # 02 başarıyla bitince monitoring, HTTPS ve DNS de güncellenir
+  workflow_run:
+    workflows: ["02 - NovaShop EKS Uygulama Dağıtımı"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       action:
@@ -20,6 +24,8 @@ concurrency:
 jobs:
   monitoring:
     runs-on: ubuntu-latest
+    # workflow_run ile geldiyse yalnız 02 başarılıysa çalış
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment: eks-training
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
@@ -47,13 +53,13 @@ jobs:
           kubectl delete -f infra/monitoring/ --ignore-not-found=true
 
       - name: HTTPS sertifikası (ACM, *.alan adı)
-        if: inputs.action == 'apply'
+        if: (inputs.action || 'apply') == 'apply'
         run: |
           ARN=$(scripts/ensure-acm-certificate.sh | tail -n1)
           echo "CERT_ARN=$ARN" >> "$GITHUB_ENV"
 
       - name: Monitoring ve Logging bileşenlerini kur (Apply)
-        if: inputs.action == 'apply'
+        if: (inputs.action || 'apply') == 'apply'
         run: |
           kubectl apply -f infra/monitoring/00-namespaces.yaml
           kubectl apply -f infra/monitoring/01-elasticsearch.yaml
@@ -69,7 +75,7 @@ jobs:
           kubectl apply -f /tmp/07-shared-ingress.yaml
 
       - name: Kibana Varsayılan Data View (k8s-logs-*) Oluştur
-        if: inputs.action == 'apply'
+        if: (inputs.action || 'apply') == 'apply'
         run: |
           echo "Kibana podunun hazır olması bekleniyor..."
           kubectl rollout status deployment/kibana -n logging --timeout=120s || true
@@ -85,7 +91,7 @@ jobs:
           fi
 
       - name: Paylaşımlı ALB Ingress adresini bekle
-        if: inputs.action == 'apply'
+        if: (inputs.action || 'apply') == 'apply'
         run: |
           echo "Paylaşımlı ALB adresi kontrol ediliyor..."
           for i in {1..30}; do
@@ -103,7 +109,7 @@ jobs:
           done
 
       - name: Cloudflare DNS Kayıtlarını Senkronize Et
-        if: inputs.action == 'apply'
+        if: (inputs.action || 'apply') == 'apply'
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN veya CLOUDFLARE_ZONE_ID secret'ı tanımlanmamış. DNS güncellemesi atlandı."
@@ -149,7 +155,7 @@ jobs:
           [ "$FAILED" -eq 0 ] || exit 1
 
       - name: Özet ve Erişim Linkleri
-        if: inputs.action == 'apply'
+        if: (inputs.action || 'apply') == 'apply'
         run: |
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
           ## 🚀 NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
