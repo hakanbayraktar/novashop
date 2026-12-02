@@ -4,8 +4,8 @@ metadata:
   name: elk-ingress
   namespace: logging
   annotations:
-    kubernetes.io/ingress.class: alb
-    alb.ingress.kubernetes.io/group.name: devopsatolyesi-shared
+    alb.ingress.kubernetes.io/group.name: novashop1-shared
+    alb.ingress.kubernetes.io/group.order: '10'
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
@@ -16,7 +16,7 @@ metadata:
 spec:
   ingressClassName: alb
   rules:
-    - host: elk.devopsatolyesi.com
+    - host: elk1.devopsatolyesi.com
       http:
         paths:
           - path: /
@@ -33,15 +33,15 @@ metadata:
   name: monitoring-ingress
   namespace: monitoring
   annotations:
-    kubernetes.io/ingress.class: alb
-    alb.ingress.kubernetes.io/group.name: devopsatolyesi-shared
+    alb.ingress.kubernetes.io/group.name: novashop1-shared
+    alb.ingress.kubernetes.io/group.order: '10'
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
 spec:
   ingressClassName: alb
   rules:
-    - host: grafana.devopsatolyesi.com
+    - host: grafana1.devopsatolyesi.com
       http:
         paths:
           - path: /
@@ -51,7 +51,7 @@ spec:
                 name: grafana
                 port:
                   number: 80
-    - host: prometheus.devopsatolyesi.com
+    - host: prometheus1.devopsatolyesi.com
       http:
         paths:
           - path: /

@@ -93,7 +93,7 @@ flowchart LR
   - `src/ui` kodunu derler, Docker imajını oluşturur ve ECR'a gönderir.
   - Helm ile `novashop` namespace'ine 5 mikroservisi dağıtır: `ui`, `catalog`, `cart`, `orders`, `checkout`.
   - UI için Horizontal Pod Autoscaler (HPA) devreye girer (Min: 1, Max: 4 pod, %70 CPU eşiği).
-  - `devopsatolyesi-shared` Ingress grubuna dahil `novashop-ingress` oluşturulur.
+  - `novashop1-shared` Ingress grubuna dahil `novashop-ingress` oluşturulur.
   - Paylaşımlı AWS Application Load Balancer (ALB) oluşturulmasını bekler ve `/actuator/health` kontrolüyle doğrular.
 
 ### 3. Aşama: `03 - Monitoring & Logging Dağıtımı`
@@ -110,10 +110,10 @@ flowchart LR
     - Grafana 11.5.2 (Datasource'lar: Prometheus & Elasticsearch; Hazır Dashboard: `NovaShop — Microservices RED & Business Overview`).
   - **Paylaşımlı ALB Ingress:** Tüm izleme araçlarını tek bir ALB arkasında toplar.
   - **Cloudflare DNS Senkronizasyonu:** Cloudflare APIv4 kullanarak aşağıdaki CNAME kayıtlarını otomatik oluşturur ve günceller:
-    - `novashop.devopsatolyesi.com` ➔ NovaShop Mağaza
-    - `elk.devopsatolyesi.com` ➔ Kibana Log Analizi
-    - `grafana.devopsatolyesi.com` ➔ Grafana Metrik Panoları
-    - `prometheus.devopsatolyesi.com` ➔ Prometheus Paneli
+    - `novashop1.devopsatolyesi.com` ➔ NovaShop Mağaza
+    - `elk1.devopsatolyesi.com` ➔ Kibana Log Analizi
+    - `grafana1.devopsatolyesi.com` ➔ Grafana Metrik Panoları
+    - `prometheus1.devopsatolyesi.com` ➔ Prometheus Paneli
 
 ---
 
@@ -121,13 +121,13 @@ flowchart LR
 
 | Servis Adı | Domain Adresi | Varsayılan Kullanıcı | Varsayılan Şifre | Açıklama |
 |---|---|---|---|---|
-| **NovaShop Store** | `http://novashop.devopsatolyesi.com` | - | - | E-ticaret ön yüzü ve mikroservis vitrini |
-| **Grafana** | `http://grafana.devopsatolyesi.com` | `admin` | `devops2026` | Metrik dashboard'ları (NovaShop hazır paneli yüklü) |
-| **Kibana (ELK 9)** | `http://elk.devopsatolyesi.com` | - | - | Merkezi loglama (`k8s-logs-*` veri görünümü) |
-| **Prometheus** | `http://prometheus.devopsatolyesi.com` | - | - | Ham metrik sorgulama ve target durumu |
+| **NovaShop Store** | `http://novashop1.devopsatolyesi.com` | - | - | E-ticaret ön yüzü ve mikroservis vitrini |
+| **Grafana** | `http://grafana1.devopsatolyesi.com` | `admin` | `devops2026` | Metrik dashboard'ları (NovaShop hazır paneli yüklü) |
+| **Kibana (ELK 9)** | `http://elk1.devopsatolyesi.com` | - | - | Merkezi loglama (`k8s-logs-*` veri görünümü) |
+| **Prometheus** | `http://prometheus1.devopsatolyesi.com` | - | - | Ham metrik sorgulama ve target durumu |
 
 > [!NOTE]
-> **Paylaşımlı ALB Grubu:** Tüm servisler `alb.ingress.kubernetes.io/group.name: devopsatolyesi-shared` etiketini kullanır. AWS Load Balancer Controller bu sayede 4 farklı ALB açmak yerine **tek bir ALB** üzerinde host bazlı yönlendirme (routing rules) yapar; bu da Pluralsight bütçesinin aşılmasını engeller.
+> **Paylaşımlı ALB Grubu:** Tüm servisler `alb.ingress.kubernetes.io/group.name: novashop1-shared` etiketini kullanır. AWS Load Balancer Controller bu sayede 4 farklı ALB açmak yerine **tek bir ALB** üzerinde host bazlı yönlendirme (routing rules) yapar; bu da Pluralsight bütçesinin aşılmasını engeller.
 
 ---
 

@@ -41,14 +41,15 @@ ingress:
   enabled: true
   className: alb
   annotations:
-    kubernetes.io/ingress.class: alb
-    alb.ingress.kubernetes.io/group.name: devopsatolyesi-shared
+    kubernetes.io/ingress.class: null   # values.yaml'daki nginx etiketini sil; sınıf ingressClassName ile verilir
+    alb.ingress.kubernetes.io/group.name: novashop1-shared
+    alb.ingress.kubernetes.io/group.order: '100'
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
   hosts:
-    - host: "novashop.devopsatolyesi.com"
+    - host: "novashop1.devopsatolyesi.com"
       paths:
         - path: /
           pathType: Prefix

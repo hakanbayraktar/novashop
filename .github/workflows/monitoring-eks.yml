@@ -105,7 +105,7 @@ jobs:
             exit 1
           fi
 
-          DOMAINS=("novashop" "elk" "grafana" "prometheus")
+          DOMAINS=("novashop1" "elk1" "grafana1" "prometheus1")
           echo "Cloudflare DNS kayıtları güncelleniyor -> $ALB_HOST"
 
           for sub in "${DOMAINS[@]}"; do
@@ -138,10 +138,10 @@ jobs:
           ## 🚀 NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
 
           ### Servis Erişim Linkleri:
-          - **NovaShop Uygulaması:** [http://novashop.$BASE_DOMAIN](http://novashop.$BASE_DOMAIN)
-          - **Kibana (ELK 9):** [http://elk.$BASE_DOMAIN](http://elk.$BASE_DOMAIN)
-          - **Grafana Paneli:** [http://grafana.$BASE_DOMAIN](http://grafana.$BASE_DOMAIN) (Kullanıcı: \`admin\` / Şifre: \`devops2026\`)
-          - **Prometheus:** [http://prometheus.$BASE_DOMAIN](http://prometheus.$BASE_DOMAIN)
+          - **NovaShop Uygulaması:** [http://novashop1.$BASE_DOMAIN](http://novashop1.$BASE_DOMAIN)
+          - **Kibana (ELK 9):** [http://elk1.$BASE_DOMAIN](http://elk1.$BASE_DOMAIN)
+          - **Grafana Paneli:** [http://grafana1.$BASE_DOMAIN](http://grafana1.$BASE_DOMAIN) (Kullanıcı: \`admin\` / Şifre: \`devops2026\`)
+          - **Prometheus:** [http://prometheus1.$BASE_DOMAIN](http://prometheus1.$BASE_DOMAIN)
 
           ### AWS ALB Doğrudan Adresi:
           - \`http://$ALB_HOST\`
