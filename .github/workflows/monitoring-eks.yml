@@ -108,28 +108,35 @@ jobs:
           DOMAINS=("novashop1" "elk1" "grafana1" "prometheus1")
           echo "Cloudflare DNS kayıtları güncelleniyor -> $ALB_HOST"
 
+          CF="https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          FAILED=0
           for sub in "${DOMAINS[@]}"; do
             RECORD_NAME="$sub.$BASE_DOMAIN"
-            echo "--- $RECORD_NAME işleniyor ---"
+            BODY="{\"type\":\"CNAME\",\"name\":\"$RECORD_NAME\",\"content\":\"$ALB_HOST\",\"ttl\":60,\"proxied\":false}"
+            echo "--- $RECORD_NAME -> $ALB_HOST (proxied: false) ---"
 
-            RECORD_ID=$(curl -s -X GET "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records?type=CNAME&name=$RECORD_NAME" \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              -H "Content-Type: application/json" | jq -r '.result[0].id // empty')
-
-            if [ -n "$RECORD_ID" ]; then
-              echo "Mevcut CNAME güncelleniyor: $RECORD_NAME"
-              curl -s -X PUT "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$RECORD_ID" \
-                -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-                -H "Content-Type: application/json" \
-                --data "{\"type\":\"CNAME\",\"name\":\"$RECORD_NAME\",\"content\":\"$ALB_HOST\",\"ttl\":1,\"proxied\":false}" | jq -r '.success'
+            # Ada ait TÜM kayıtlar (CNAME, A, AAAA): başka türde ya da turuncu
+            # bulutlu (proxied) eski bir kayıt varsa onu da düzelt.
+            IDS=$(curl -s "${AUTH[@]}" "$CF?name=$RECORD_NAME" | jq -r '.result[]?.id')
+            FIRST=$(echo "$IDS" | head -n1)
+            for extra in $(echo "$IDS" | tail -n +2); do
+              echo "Fazla kayıt siliniyor: $extra"
+              curl -s -X DELETE "${AUTH[@]}" "$CF/$extra" >/dev/null
+            done
+            if [ -n "$FIRST" ]; then
+              RESP=$(curl -s -X PUT "${AUTH[@]}" "$CF/$FIRST" --data "$BODY")
             else
-              echo "Yeni CNAME ekleniyor: $RECORD_NAME"
-              curl -s -X POST "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
-                -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-                -H "Content-Type: application/json" \
-                --data "{\"type\":\"CNAME\",\"name\":\"$RECORD_NAME\",\"content\":\"$ALB_HOST\",\"ttl\":1,\"proxied\":false}" | jq -r '.success'
+              RESP=$(curl -s -X POST "${AUTH[@]}" "$CF" --data "$BODY")
+            fi
+            if [ "$(echo "$RESP" | jq -r '.success')" = "true" ]; then
+              echo "OK: $(echo "$RESP" | jq -r '.result.name + " -> " + .result.content + " proxied=" + (.result.proxied|tostring)')"
+            else
+              echo "::error::$RECORD_NAME güncellenemedi: $(echo "$RESP" | jq -c '.errors')"
+              FAILED=1
             fi
           done
+          [ "$FAILED" -eq 0 ] || exit 1
 
       - name: Özet ve Erişim Linkleri
         if: inputs.action == 'apply'
