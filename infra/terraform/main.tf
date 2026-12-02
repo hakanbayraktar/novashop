@@ -97,7 +97,7 @@ module "eks" {
 resource "aws_ecr_repository" "ui" {
   name                 = "${var.project}-ui"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = false
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true

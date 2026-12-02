@@ -1,4 +1,6 @@
 name: "01 - EKS Altyapısı (Terraform)"
+# Çalışma adı işlemi taşır; 02, yalnız "apply" bitince kendiliğinden başlar.
+run-name: "01 - EKS Altyapısı (${{ inputs.action }})"
 
 on:
   workflow_dispatch:
@@ -83,6 +85,24 @@ jobs:
             --set region="${{ vars.AWS_REGION }}" \
             --set vpcId="$VPC_ID" \
             --wait --timeout 5m
+      - name: Kubernetes'in açtığı ALB'leri temizle (destroy öncesi)
+        if: inputs.action == 'destroy'
+        run: |
+          # Ingress'lerin açtığı ALB ve güvenlik grupları Terraform'un dışında.
+          # Silinmezlerse VPC silinemez ve destroy yarıda kalır.
+          CLUSTER_NAME="${{ vars.EKS_CLUSTER_NAME || 'novashop-training' }}"
+          if aws eks update-kubeconfig --region "${{ vars.AWS_REGION }}" --name "$CLUSTER_NAME" 2>/dev/null; then
+            kubectl delete ingress --all --all-namespaces --wait=true --timeout=5m || true
+          fi
+          for i in $(seq 1 30); do
+            LEFT=$(aws resourcegroupstaggingapi get-resources --region "${{ vars.AWS_REGION }}" \
+              --resource-type-filters elasticloadbalancing:loadbalancer \
+              --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$CLUSTER_NAME" \
+              --query 'length(ResourceTagMappingList)' --output text)
+            [ "$LEFT" = "0" ] && { echo "ALB kalmadı."; break; }
+            echo "ALB siliniyor, bekleniyor ($LEFT kaldı, $i/30)..."
+            sleep 10
+          done
       - name: Terraform destroy
         if: inputs.action == 'destroy'
         run: terraform destroy -auto-approve

@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
     paths: [".github/deploy-trigger"]
+  # 01 "apply" başarıyla bitince kendiliğinden çalışır
+  workflow_run:
+    workflows: ["01 - EKS Altyapısı (Terraform)"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -17,6 +21,10 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       contains(github.event.workflow_run.display_title, '(apply)'))
     environment: eks-training
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
