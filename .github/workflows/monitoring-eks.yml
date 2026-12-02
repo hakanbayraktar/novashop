@@ -46,6 +46,12 @@ jobs:
         run: |
           kubectl delete -f infra/monitoring/ --ignore-not-found=true
 
+      - name: HTTPS sertifikası (ACM, *.alan adı)
+        if: inputs.action == 'apply'
+        run: |
+          ARN=$(scripts/ensure-acm-certificate.sh | tail -n1)
+          echo "CERT_ARN=$ARN" >> "$GITHUB_ENV"
+
       - name: Monitoring ve Logging bileşenlerini kur (Apply)
         if: inputs.action == 'apply'
         run: |
@@ -56,7 +62,11 @@ jobs:
           kubectl apply -f infra/monitoring/04-fluent-bit.yaml
           kubectl apply -f infra/monitoring/05-prometheus.yaml
           kubectl apply -f infra/monitoring/06-grafana.yaml
-          kubectl apply -f infra/monitoring/07-shared-ingress.yaml
+          # ALB'ye HTTP'nin yanında HTTPS (443) dinleyicisi ve ACM sertifikası
+          sed -e "s|listen-ports: '\[{\"HTTP\": 80}\]'|listen-ports: '[{\"HTTP\": 80}, {\"HTTPS\": 443}]'\n    alb.ingress.kubernetes.io/certificate-arn: $CERT_ARN|" \
+            infra/monitoring/07-shared-ingress.yaml > /tmp/07-shared-ingress.yaml
+          grep -c "certificate-arn" /tmp/07-shared-ingress.yaml
+          kubectl apply -f /tmp/07-shared-ingress.yaml
 
       - name: Kibana Varsayılan Data View (k8s-logs-*) Oluştur
         if: inputs.action == 'apply'
@@ -145,10 +155,10 @@ jobs:
           ## 🚀 NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
 
           ### Servis Erişim Linkleri:
-          - **NovaShop Uygulaması:** [http://novashop1.$BASE_DOMAIN](http://novashop1.$BASE_DOMAIN)
-          - **Kibana (ELK 9):** [http://elk1.$BASE_DOMAIN](http://elk1.$BASE_DOMAIN)
-          - **Grafana Paneli:** [http://grafana1.$BASE_DOMAIN](http://grafana1.$BASE_DOMAIN) (Kullanıcı: \`admin\` / Şifre: \`devops2026\`)
-          - **Prometheus:** [http://prometheus1.$BASE_DOMAIN](http://prometheus1.$BASE_DOMAIN)
+          - **NovaShop Uygulaması:** [https://novashop1.$BASE_DOMAIN](https://novashop1.$BASE_DOMAIN)
+          - **Kibana (ELK 9):** [https://elk1.$BASE_DOMAIN](https://elk1.$BASE_DOMAIN)
+          - **Grafana Paneli:** [https://grafana1.$BASE_DOMAIN](https://grafana1.$BASE_DOMAIN) (Kullanıcı: \`admin\` / Şifre: \`devops2026\`)
+          - **Prometheus:** [https://prometheus1.$BASE_DOMAIN](https://prometheus1.$BASE_DOMAIN)
 
           ### AWS ALB Doğrudan Adresi:
           - \`http://$ALB_HOST\`

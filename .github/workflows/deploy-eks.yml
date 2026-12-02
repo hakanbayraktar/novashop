@@ -18,6 +18,9 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
       ECR_REPOSITORY: novashop-ui
+      BASE_DOMAIN: ${{ vars.BASE_DOMAIN || 'devopsatolyesi.com' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID || vars.CLOUDFLARE_ZONE_ID }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v5
@@ -70,6 +73,16 @@ jobs:
           else
             echo "AWS Load Balancer Controller zaten kurulu ve çalışıyor."
           fi
+      - name: HTTPS sertifikası (ACM, *.alan adı)
+        run: |
+          ARN=$(scripts/ensure-acm-certificate.sh | tail -n1)
+          cat > /tmp/https-values.yaml <<EOF
+          ingress:
+            annotations:
+              alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+              alb.ingress.kubernetes.io/certificate-arn: $ARN
+          EOF
+          cat /tmp/https-values.yaml
       - name: Helm ile dağıt
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
@@ -78,6 +91,7 @@ jobs:
           helm upgrade --install novashop charts/novashop \
             --namespace novashop --create-namespace \
             --values charts/novashop/values-eks.yaml \
+            --values /tmp/https-values.yaml \
             --set ui.image.repository="$ECR_REGISTRY/$ECR_REPOSITORY" \
             --set ui.image.tag="$IMAGE_TAG" \
             --wait --timeout 10m
