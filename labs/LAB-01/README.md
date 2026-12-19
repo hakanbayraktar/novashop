@@ -84,7 +84,7 @@ Bu bölümde, NovaShop kod tabanını sunucuda temiz bir Git geçmişiyle başla
 ```bash
 # 1. NovaShop başlangıç reposunu home dizinine klonlayın:
 cd ~
-git clone https://gitlab.com/devops-practitioner-labs/novashop.git
+git clone https://github.com/hakanbayraktar/novashop.git
 
 # 2. Proje dizinine geçin:
 cd ~/novashop

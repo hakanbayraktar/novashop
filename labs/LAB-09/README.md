@@ -68,7 +68,7 @@ graph TD
 | Parametre | Açıklama | Örnek Değer |
 |---|---|---|
 | `<ARGOCD_PASSWORD>` | Argo CD admin arayüzü şifresi | Güvenli parola |
-| `<REPO_URL>` | GitOps manifestolarını barındıran repo adresi | `https://gitlab.com/devops-practitioner-labs/novashop.git` |
+| `<REPO_URL>` | GitOps manifestolarını barındıran repo adresi | `https://github.com/hakanbayraktar/novashop.git` |
 | `<TARGET_NAMESPACE>` | Uygulama hedef isim alanı | `novashop` |
 
 ---

@@ -160,7 +160,7 @@ docker compose version
 EC2 üzerinde repo klasörüne geçin (veya repoyu klonlayın):
 
 ```bash
-git clone https://gitlab.com/devops-practitioner-labs/novashop.git ~/novashop || (cd ~/novashop && git pull)
+git clone https://github.com/hakanbayraktar/novashop.git ~/novashop || (cd ~/novashop && git pull)
 cd ~/novashop/labs/LAB-04
 ```
 

@@ -11,7 +11,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://gitlab.com/devops-practitioner-labs/novashop.git
+    repoURL: https://github.com/hakanbayraktar/novashop.git
     targetRevision: HEAD
     path: charts/novashop
     helm:

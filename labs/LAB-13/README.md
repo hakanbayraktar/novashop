@@ -148,7 +148,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/devopsatolyesi-labs/novashop.git
+    repoURL: https://github.com/hakanbayraktar/novashop.git
     targetRevision: HEAD
     path: charts/novashop
   destination:
