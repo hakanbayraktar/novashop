@@ -3,7 +3,7 @@ FROM public.ecr.aws/amazonlinux/amazonlinux:2023 AS build-env
 
 RUN dnf --setopt=install_weak_deps=False install -q -y \
     maven \
-    java-21-amazon-corretto-headless \
+    java-25-amazon-corretto-headless \
     which \
     tar \
     gzip \
@@ -20,7 +20,7 @@ RUN ./mvnw -DskipTests package -q && \
     mv /target/ui-0.0.1-SNAPSHOT.jar /app.jar
 
 # Production Runtime Stage: Lightweight Eclipse Temurin Alpine JRE
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25.0.5_8-jre-alpine
 
 RUN apk add --no-cache curl && \
     addgroup -g 1000 appuser && \

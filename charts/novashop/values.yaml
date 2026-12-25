@@ -12,7 +12,7 @@ ui:
   replicaCount: 1
   image:
     repository: public.ecr.aws/aws-containers/retail-store-sample-ui
-    tag: "1.6.2"
+    tag: "1.6.3"
     pullPolicy: IfNotPresent
   service:
     type: NodePort
@@ -71,7 +71,7 @@ catalog:
   replicaCount: 1
   image:
     repository: public.ecr.aws/aws-containers/retail-store-sample-catalog
-    tag: "1.6.2"
+    tag: "1.6.3"
     pullPolicy: IfNotPresent
   service:
     type: NodePort
@@ -109,7 +109,7 @@ cart:
   replicaCount: 1
   image:
     repository: public.ecr.aws/aws-containers/retail-store-sample-cart
-    tag: "1.6.2"
+    tag: "1.6.3"
     pullPolicy: IfNotPresent
   service:
     type: NodePort
@@ -135,7 +135,7 @@ orders:
   replicaCount: 1
   image:
     repository: public.ecr.aws/aws-containers/retail-store-sample-orders
-    tag: "1.6.2"
+    tag: "1.6.3"
     pullPolicy: IfNotPresent
   service:
     type: NodePort
@@ -161,7 +161,7 @@ checkout:
   replicaCount: 1
   image:
     repository: public.ecr.aws/aws-containers/retail-store-sample-checkout
-    tag: "1.6.2"
+    tag: "1.6.3"
     pullPolicy: IfNotPresent
   service:
     type: NodePort

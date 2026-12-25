@@ -53,7 +53,7 @@ There are two main options for running the service:
 
 Pre-requisites:
 
-- Java 21 installed
+- Java 25 installed
 
 Run the Spring Boot application like so:
 

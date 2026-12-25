@@ -22,11 +22,11 @@ jobs:
       - name: Repoyu Klonla
         uses: actions/checkout@v7
 
-      - name: Java 21 Kurulumu
+      - name: Java 25 Kurulumu
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
           cache: 'maven'
 
       - name: Birim Testleri Çalıştır

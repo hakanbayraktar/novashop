@@ -2,7 +2,7 @@
 
 | Profil / Araçlar | Açık Portlar |
 |---|---|
-| GitHub Actions, Docker Hub, AWS EC2 (Ubuntu 26.04), Docker Compose, Java 21 | EC2 üzerinde 22 (SSH), 80 (HTTP), 443 (HTTPS), 8888 (mağaza) |
+| GitHub Actions, Docker Hub, AWS EC2 (Ubuntu 26.04), Docker Compose, Java 25 | EC2 üzerinde 22 (SSH), 80 (HTTP), 443 (HTTPS), 8888 (mağaza) |
 
 ---
 
@@ -327,7 +327,7 @@ Bu push **02 - NovaShop CI/CD Pipeline (Docker Hub & EC2 Deploy)** workflow'unu 
 
 | Job | Ne yapar | Log'da aranacak satır |
 |---|---|---|
-| **Build, Test & Push to Docker Hub** | Java 21 ile `./mvnw test`, image build, `kullanici/novashop-ui:<commit SHA>` olarak push | Adımların hepsinde yeşil tik |
+| **Build, Test & Push to Docker Hub** | Java 25 ile `./mvnw test`, image build, `kullanici/novashop-ui:<commit SHA>` olarak push | Adımların hepsinde yeşil tik |
 | **Deploy to EC2 with Docker Compose** | SSH ile `docker-compose.prod.yml` yazar, image'ı çeker, `ui` ve `catalog` container'larını başlatır | `Dağıtım Başarıyla Tamamlandı!` ve `Canlı sistem başarıyla doğrulandı!` |
 
 Bir job'a tıklayınca adımları, bir adıma tıklayınca log'unu görürsünüz. Workflow'un sağlık kontrolü `/actuator/health` adresine 15 kez bakar.
