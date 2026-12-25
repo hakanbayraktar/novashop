@@ -2,7 +2,7 @@
 # Sistem Kaynak Bütçesi (PROFILES.md) Uyumlu
 services:
   prometheus:
-    image: prom/prometheus:v2.51.0
+    image: prom/prometheus:v3.17.0
     container_name: novashop-prometheus
     ports:
       - "19090:9090"
@@ -21,7 +21,7 @@ services:
       - novashop-observability-net
 
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.35.1
     container_name: novashop-alertmanager
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
@@ -34,7 +34,7 @@ services:
       - novashop-observability-net
 
   grafana:
-    image: grafana/grafana:10.4.0
+    image: grafana/grafana:13.4.1
     container_name: novashop-grafana
     ports:
       - "13000:3000"
@@ -54,12 +54,10 @@ services:
       - novashop-observability-net
 
   jaeger:
-    image: jaegertracing/all-in-one:1.55
+    image: jaegertracing/jaeger:2.20.0
     container_name: novashop-jaeger
     ports:
       - "127.0.0.1:16686:16686" # Web UI; dışarıdan SSH tüneliyle açılır
-    environment:
-      - COLLECTOR_OTLP_ENABLED=true
     deploy:
       resources:
         limits:
@@ -69,7 +67,7 @@ services:
       - novashop-observability-net
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.96.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: novashop-otel-collector
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
@@ -85,7 +83,7 @@ services:
       - novashop-observability-net
 
   node-exporter:
-    image: prom/node-exporter:v1.8.0
+    image: prom/node-exporter:v1.13.1
     container_name: novashop-node-exporter
     command:
       - '--path.procfs=/host/proc'
@@ -105,7 +103,7 @@ services:
       - novashop-observability-net
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.50.0
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: novashop-cadvisor
     restart: unless-stopped
     command:

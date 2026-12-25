@@ -53,7 +53,7 @@ if docker image inspect novashop-ui:v0.1.0 >/dev/null 2>&1; then
     kind load docker-image novashop-ui:v0.1.0 --name "${CLUSTER_NAME}" || true
     HELM_EXTRA_ARGS="--set ui.image.repository=novashop-ui --set ui.image.tag=v0.1.0"
 else
-    echo "ℹ️ Yerel imaj bulunamadı; genel erişilebilir 'public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2' kullanılıyor."
+    echo "ℹ️ Yerel imaj bulunamadı; genel erişilebilir 'public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3' kullanılıyor."
 fi
 
 # 7. Helm Chart ile NovaShop Uygulamasını Dağıtma

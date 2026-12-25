@@ -9,7 +9,7 @@
 ## Ön Koşullar
 
 - Docker ve Docker Compose v2, `kind`, `kubectl`, `helm`, `curl`, `jq`, `python3`.
-- ELK yaklaşık 2.5 GB RAM kullanır; ağır başka lab'ları kapatın.
+- ELK yaklaşık 2.5 GB RAM kullanır (Elasticsearch yaklaşık 1 GB, Kibana 1-1.3 GB); ağır başka lab'ları kapatın.
 
 Bütün komutlar repo kökünden çalıştırılır:
 
@@ -28,7 +28,7 @@ sudo apt-get install -y python3-requests
 | Port | Servis | Erişim |
 |---|---|---|
 | 9200 | Elasticsearch REST API | Sunucu içinden (`curl http://localhost:9200`) |
-| 15601 | Kibana | Tarayıcı (alan adı yuvası) |
+| 15601 | Kibana | Tarayıcı (alan adı ya da `http://<sunucu-IP>:15601`) |
 | 24224 | Fluent Bit forward (TCP/UDP) | Sunucu içinden; Docker fluentd logging driver |
 
 Portların boş olduğunu kontrol edin; doluysa portu tutan süreç görünür, boşsa `Portlar boş` yazar:
@@ -45,7 +45,7 @@ docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E ':(9200|15601|24224)->' ||
 
 ### NovaShop Kind cluster'ı
 
-Fluent Bit'in toplayacağı gerçek pod logları `novashop-cluster` Kind cluster'ındaki NovaShop servislerinden gelir. Cluster yoksa kurun (LAB-10'daki kurulumla aynıdır, 5-10 dakika sürer):
+Fluent Bit'in toplayacağı gerçek pod logları `novashop-cluster` Kind cluster'ındaki NovaShop servislerinden gelir. Cluster yoksa kurun (LAB-10'daki kurulumla aynıdır, birkaç dakika sürer):
 
 ```bash
 bash scripts/setup-kind-cluster.sh
@@ -73,6 +73,9 @@ Pod'ların `Running` olduğunu ve log dizinlerinin host'ta oluştuğunu kontrol 
 
 ```bash
 kubectl get pods -n novashop
+```
+
+```bash
 ls /var/log/novashop-kind/worker1 /var/log/novashop-kind/worker2
 ```
 
@@ -107,7 +110,7 @@ Simülatör, gerçek kaynaklarda olmayan alanları (`trace_id`, `service`, `leve
 Yığının tanımı `deploy/logging/docker-compose.logging.yml` dosyasındadır. Elasticsearch servisinin kritik satırları:
 
 ```yaml
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -120,25 +123,43 @@ Yığının tanımı `deploy/logging/docker-compose.logging.yml` dosyasındadır
 - `xpack.security.enabled=false`: kullanıcı ve parola yoktur, HTTP ile erişilir. Yalnız eğitim içindir; gerçek ortamda güvenlik açık kalır.
 - `-Xms512m -Xmx512m`: Java heap 512 MB'ta sabittir; sunucudaki diğer lab'lara bellek kalır.
 
-Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır.
+Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır. Kibana servisinin bellek sınırı 1536 MB, CPU sınırı 1 çekirdektir:
 
-Yalnız Elasticsearch ve Kibana'yı başlatın. Fluent Bit sonra başlatılır: önce Adım 2'deki index template'i kurulmalıdır; aksi halde Fluent Bit index'leri varsayılan ayarlarla (1 replica) açar ve tek node'lu cluster `yellow` kalır.
+```yaml
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+```
+
+Yalnız Elasticsearch ve Kibana'yı başlatın. Fluent Bit sonra başlatılır: önce Adım 2'deki index template'i kurulmalıdır; aksi halde Fluent Bit index'leri varsayılan ayarlarla (1 replica) açar ve index'ler tek node'da `yellow` kalır.
 
 ```bash
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d elasticsearch kibana
 ```
 
-Elasticsearch'ün istek kabul etmesini bekleyin (20-60 sn), ardından sürümü sorgulayın; `8.13.0` yazmalıdır:
+Elasticsearch'ün istek kabul etmesini bekleyin (yaklaşık 2 dakika):
 
 ```bash
 until curl -fsS http://localhost:9200/_cluster/health >/dev/null 2>&1; do sleep 2; done
+```
+
+Sürümü sorgulayın; `9.6.0` yazmalıdır:
+
+```bash
 curl -s http://localhost:9200 | jq -r .version.number
 ```
 
-Kibana'nın tamamen açılmasını bekleyin (1-5 dk), `hazır` yazınca adresini yazdırıp tarayıcıda açın. Kibana açılırken sayfayı açarsanız tarayıcı eksik eklenti listesi alır ve `Definition of plugin ... not found` hatası görünür. Parola sorulmaz; karşılama ekranında **Explore on my own** (1)'a tıklayın:
+Kibana'nın tamamen açılmasını bekleyin (Elasticsearch ile birlikte yaklaşık 4 dakika); açıldığında `hazır` yazar. Kibana açılırken sayfayı açarsanız tarayıcı eksik eklenti listesi alır ve `Definition of plugin ... not found` hatası görünür. Parola sorulmaz; karşılama ekranında **Explore on my own** (1)'a tıklayın:
 
 ```bash
 until curl -s http://localhost:15601/api/status | grep -q '"level":"available"'; do sleep 3; done; echo hazır
+```
+
+Adresi yazdırıp tarayıcıda açın; `http://<sunucu-IP>:15601` adresi de aynı sayfayı açar:
+
+```bash
 echo "https://$(hostname -s)-kibana.devopsatolyesi.com"
 ```
 
@@ -148,7 +169,7 @@ echo "https://$(hostname -s)-kibana.devopsatolyesi.com"
 
 Index template, adı bir desene uyan her yeni index'e baştan uygulanacak ayarları ve alan türlerini (mapping) tanımlar. Fluent Bit her gün yeni bir index (`novashop-k8s-2026.11.20` gibi) açtığı için ayarlar index'e tek tek değil, template ile verilir.
 
-Kibana'da sol üstteki menüyü (1) açın, **Management** altındaki **Dev Tools** (2)'a tıklayın:
+Kibana'da sol üstteki menüyü (1) açın, listeyi aşağı kaydırın ve **Management** altındaki **Dev Tools** (2)'a tıklayın:
 
 ![Dev Tools menüsü](images/01-dev-tools-menu.png)
 
@@ -186,7 +207,7 @@ Yanıt `"acknowledged": true` olmalıdır.
 
 ![Index template](images/02-index-template.png)
 
-- `number_of_replicas: 0`: replica shard, primary'den farklı bir node'a yerleşmek zorundadır. Tek node'da yeri olmadığı için atanmaz ve cluster `yellow` olur; 0 replica ile `green` olur.
+- `number_of_replicas: 0`: replica shard, primary'den farklı bir node'a yerleşmek zorundadır. Tek node'da yeri olmadığı için atanmaz ve index `yellow` olur; 0 replica ile `green` olur.
 - `keyword` alanlar (`service`, `level`, `log_source`, `trace_id`) tam eşleşme, filtre ve gruplama için kullanılır; KQL `level: "ERROR"` ve Lens grupları bunları kullanır.
 - `message` hem `text` (kelime araması) hem `message.keyword` (tam değer) olarak indekslenir.
 - `dynamic: true`: listede olmayan alanlar ilk görüldükleri değere göre otomatik eklenir.
@@ -241,6 +262,7 @@ Fluent Bit'in ayarı `deploy/logging/fluent-bit.conf` dosyasındadır. Her kayı
 
 - `modify`: `log` alanının adını `message` yapar. Bazı uygulamalar JSON loglarında `log` adlı bir nesne kullanır; aynı index'e `log` hem metin hem nesne olarak gelirse Elasticsearch belgeyi `can't merge a non object mapping [log]` hatasıyla reddeder.
 - `record_modifier`: kaynağı belirten `log_source` alanını ekler. Ubuntu kayıtları `ubuntu_system` değerini alır.
+- `ubuntu.*` kayıtları için de aynı `modify` bloğu vardır; böylece syslog ve auth.log satırları da `message` alanında görünür.
 
 **Elasticsearch'e yazan OUTPUT:**
 
@@ -265,23 +287,29 @@ Fluent Bit'i başlatın:
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d fluent-bit
 ```
 
-Logunda hata olmadığını ve hangi dosyaları okuduğunu kontrol edin. Okumaya başladığı her dosya için bir `inotify_fs_add` satırı görünür: `syslog`, `auth.log` ve 5 pod'un log dosyası, toplam 7 satır. `error` içeren satır olmamalıdır:
+Logunda hata olmadığını ve hangi dosyaları okuduğunu kontrol edin. Okumaya başladığı her dosya için bir `inotify_fs_add` satırı görünür: `syslog`, `auth.log` ve 5 pod'un log dosyaları. Yeni kurulmuş cluster'da toplam 7 satırdır; yeniden başlamış pod'ların birden çok dosyası olduğu için sayı artabilir. `error` içeren satır olmamalıdır:
 
 ```bash
 docker logs novashop-fluent-bit 2>&1 | grep -Ei 'error|inotify_fs_add'
 ```
 
 ```text
-[2026/11/20 05:18:11] [ info] [input:tail:tail.2] inotify_fs_add(): inode=32880 watch_fd=1 name=/var/log/syslog
-[2026/11/20 05:18:11] [ info] [input:tail:tail.3] inotify_fs_add(): inode=32894 watch_fd=1 name=/var/log/auth.log
-[2026/11/20 05:18:11] [ info] [input:tail:tail.1] inotify_fs_add(): inode=2448311 watch_fd=1 name=/var/log/novashop-kind/worker1/novashop_novashop-cart-755bf4c8...
+[2026/12/25 17:32:31.116] [ info] [input:tail:tail.2] inotify_fs_add(): inode=42856 watch_fd=1 name=/var/log/syslog
+[2026/12/25 17:32:31.116] [ info] [input:tail:tail.3] inotify_fs_add(): inode=42924 watch_fd=1 name=/var/log/auth.log
+[2026/12/25 17:32:31.117] [ info] [input:tail:tail.1] inotify_fs_add(): inode=1507357 watch_fd=2 name=/var/log/novashop-kind/worker1/novashop_novashop-cart-5ffb944476-...
 ...
+```
+
+Pod loglarının Elasticsearch'e ulaşmasını bekleyin:
+
+```bash
+until curl -s 'http://localhost:9200/_cat/indices/novashop-k8s-*?h=docs.count' | grep -q '[1-9]'; do sleep 2; done
 ```
 
 Fluent Bit'in açtığı index'leri listeleyin. `novashop-k8s-<bugün>` `green` olmalı ve belge sayısı 0'dan büyük olmalıdır; `novashop-ubuntu-<bugün>` syslog'a yeni satır yazıldıkça birkaç saniye içinde gelir:
 
 ```bash
-sleep 10; curl -s 'http://localhost:9200/_cat/indices/novashop-*?v&h=health,index,docs.count&s=index'
+curl -s 'http://localhost:9200/_cat/indices/novashop-*?v&h=health,index,docs.count&s=index'
 ```
 
 Gerçek bir pod logunu görün:
@@ -317,6 +345,9 @@ docker logs --since 5m novashop-fluent-bit 2>&1 | grep -Ei 'mapping.*conflict|ca
 
 ```bash
 curl -s 'http://localhost:9200/novashop-k8s-*/_count?q=simulated:true' | jq .count
+```
+
+```bash
 curl -s 'http://localhost:9200/novashop-k8s-*/_count?q=NOT%20simulated:true' | jq .count
 ```
 
@@ -391,22 +422,18 @@ Kibana ana sayfasında **Try sample data** (1)'ya tıklayın:
 
 ![Try sample data](images/06-sample-data-link.png)
 
-**Other sample data sets** (2)'i açın:
+**Sample eCommerce orders** kartında **Install data** (2)'ya tıklayın:
 
-![Other sample data sets](images/07-sample-data-diger.png)
+![Install data](images/08-sample-data-add.png)
 
-**Sample eCommerce orders** kartında **Add data** (3)'ya tıklayın:
-
-![Add data](images/08-sample-data-add.png)
-
-Yükleme bitince **View data** (4) > **Dashboard** (5) seçin; `[eCommerce] Revenue Dashboard` açılır:
+Yükleme bitince **View data** (3) > **Dashboard** (4) seçin; `[eCommerce] Revenue Dashboard` açılır:
 
 ![View data](images/09-sample-data-view.png)
 
 <details>
 <summary><strong>Aynı işi betikle yapmak</strong></summary>
 
-Betik eCommerce ve Web Logs örnek setlerini Kibana API'si ile yükler:
+Betik eCommerce ve Web Logs örnek setlerini Kibana API'si ile yükler; iki satırda da `HTTP 200` yazar:
 
 ```bash
 bash scripts/load-kibana-sample-data.sh
@@ -438,15 +465,19 @@ bash scripts/setup-kibana-dataviews.sh
 
 ### 8. Discover ve KQL
 
-**Analytics > Discover**'ı açın. Sol üstteki data view adına (1) tıklayıp `NovaShop — Tüm Loglar` (2) seçin:
+**Analytics > Discover**'ı açın. Discover ES|QL görünümünde açılırsa **Switch to Classic** (1)'a tıklayın:
+
+![Klasik görünüme geçiş](images/13a-discover-classic.png)
+
+Sol üstteki data view adına (2) tıklayıp `NovaShop — Tüm Loglar` (3) seçin:
 
 ![Data view seçimi](images/13-discover-data-view.png)
 
-Takvim simgesine (3) tıklayıp **Last 1 hour** (4) seçin:
+Zaman aralığına (4) tıklayıp **Last 1 hour** (5) seçin:
 
 ![Zaman aralığı](images/14-discover-zaman.png)
 
-Sorguyu arama çubuğuna (5) yazıp Enter'a basın ya da yenile düğmesine (6) tıklayın:
+Sorguyu arama çubuğuna (6) yazıp Enter'a basın ya da **Refresh** (7) düğmesine tıklayın. Sorgu henüz uygulanmadıysa düğmede **Update** yazar:
 
 ![KQL sorgusu](images/15-discover-kql.png)
 
@@ -463,13 +494,13 @@ Sorguyu arama çubuğuna (5) yazıp Enter'a basın ya da yenile düğmesine (6) 
 
 #### 8.1 Trace-ID korelasyonu
 
-Simülatörün ürettiği loglarda bir isteğin geçtiği tüm servisler aynı `trace_id`'yi taşır. En son üretilen `trace_id`'yi bulun:
+Simülatör, bir istek için dört index'e yazdığı kayıtların hepsine aynı `trace_id`'yi koyar. En son üretilen `trace_id`'yi bulun:
 
 ```bash
 curl -s 'http://localhost:9200/novashop-*/_search?size=1&sort=@timestamp:desc&q=_exists_:trace_id' | jq -r '.hits.hits[0]._source.trace_id'
 ```
 
-Çıkan değeri Discover'da arayın (`<TRACE_ID>` yerine yapıştırın); aynı isteğe ait satırlar kronolojik sırayla listelenir:
+Çıkan değeri Discover'da arayın (`<TRACE_ID>` yerine yapıştırın); aynı isteğe ait kayıtlar listelenir:
 
 ```kql
 trace_id: "<TRACE_ID>"
@@ -479,10 +510,15 @@ Arama çubuğuna (1) yazın:
 
 ![Trace-ID araması](images/16-discover-trace.png)
 
-Aynı sorgu terminalden:
+Aynı sorguyu terminalden yapın. Önce `trace_id`'yi bir değişkene alın:
 
 ```bash
 TRACE_ID=$(curl -s 'http://localhost:9200/novashop-*/_search?size=1&sort=@timestamp:desc&q=_exists_:trace_id' | jq -r '.hits.hits[0]._source.trace_id')
+```
+
+Bu değere ait satırları listeleyin:
+
+```bash
 curl -s "http://localhost:9200/novashop-*/_search?size=20&sort=@timestamp:asc&q=trace_id:${TRACE_ID}" | jq -r '.hits.hits[]._source | "\(.["@timestamp"]) \(.service) \(.level) \(.message)"'
 ```
 
@@ -498,23 +534,27 @@ curl -s "http://localhost:9200/novashop-*/_search?size=20&sort=@timestamp:asc&q=
 
 ![Metric tipi](images/18-lens-metric-sec.png)
 
-**Records** alanının (5) yanındaki `+` simgesine tıklayın (ya da ortaya sürükleyin), **Save and return** (6):
+Soldaki **Records** alanının (5) üzerine gelip `+` simgesine tıklayın, sonra **Save and return** (6):
 
 ![Panel 1](images/19-panel1-metric.png)
 
-Yeni panel için yine **Create visualization** (1):
+Yeni panel için üstteki **Add** (1) > **Create visualization** (2):
 
 ![Yeni panel](images/20-pano-yeni-panel.png)
 
-**Panel 2 (Donut):** `service` alanının (2) yanındaki `+` simgesine tıklayın, grafik tipini **Donut** (3) yapın, **Save and return** (4):
+**Panel 2 (Donut):** `service` alanının (2) yanındaki `+` simgesine tıklayın. Grafik tipi menüsünden (3) **Pie** seçin ve fırça simgeli **Style** (4) düğmesine tıklayın:
 
 ![Panel 2](images/21-panel2-donut.png)
 
-**Panel 3 (Hata trendi):** arama çubuğuna `level: "ERROR"` yazın (1), `@timestamp` alanını ekleyin (2), tipi **Bar vertical** yapın (3), **Save and return** (4):
+**Donut hole** listesinden **Medium** (5) seçin, sonra **Save and return** (6):
+
+![Donut ayarı](images/21b-panel2-donut-hole.png)
+
+Yine **Add** > **Create visualization** ile **Panel 3 (Hata trendi)**: arama çubuğuna `level: "ERROR"` yazıp Enter'a basın (1), `@timestamp` alanını ekleyin (2), grafik tipi **Bar** olsun (3), **Save and return** (4):
 
 ![Panel 3](images/22-panel3-hata.png)
 
-**Panel 4 (Jenkins aşamaları, simülasyon):** arama çubuğuna `log_source: "jenkins_cicd"` (1), `stage.keyword` alanını ekleyin (2), **Save and return** (3):
+**Panel 4 (Jenkins aşamaları, simülasyon):** yeni panelde arama çubuğuna `log_source: "jenkins_cicd"` yazıp Enter'a basın (1), `stage.keyword` alanını ekleyin (2), **Save and return** (3):
 
 ![Panel 4](images/23-panel4-jenkins.png)
 
@@ -522,7 +562,7 @@ Sağ üstte **Save** (1), **Title** (2) alanına `NovaShop — Canlı Operasyon 
 
 ![Pano kaydetme](images/24-pano-kaydet.png)
 
-Log tabanlı başarı oranı (SLI) için yeni bir **Metric** panelinde **Primary metric**'e tıklayın, **Formula** (1) sekmesinde alana (2) aşağıdaki ifadeyi yazıp **Close** (3) deyin; hatasız log satırlarının yüzdesini verir:
+Log tabanlı başarı oranı (SLI) için yeni bir **Metric** panelinde **Primary metric** altındaki boş alana tıklayın, **Formula** (1) sekmesinde alana (2) aşağıdaki ifadeyi yazıp **Close** (3) deyin; hatasız log satırlarının yüzdesini verir:
 
 ```text
 (count() - count(kql='level: "ERROR"')) / count() * 100
@@ -550,7 +590,11 @@ Pano adresini yazdırın:
 echo "https://$(hostname -s)-kibana.devopsatolyesi.com/app/dashboards#/view/novashop-central-logging"
 ```
 
-İndeks, kaynak, servis, seviye ve son hataları özetleyen Markdown raporu üretin (dosya yolu çıktıda yazar):
+Adresi tarayıcıda açın (`http://<sunucu-IP>:15601/app/dashboards#/view/novashop-central-logging` de olur). `NovaShop — Merkezi Log ve Sistem Analiz Panosu` açılır ve üç panel dolu görünür:
+
+![Hazır pano](images/26-hazir-pano.png)
+
+İndeks, kaynak, servis, seviye ve son hataları özetleyen Markdown raporu üretin (dosya yolu çıktıda yazar). Raporda cluster durumu `yellow` görünür: nedeni replica isteyen sistem index'leri, örnek veri ve template dışındaki `novashop-demo` index'idir:
 
 ```bash
 python3 scripts/generate-lab11-report.py
@@ -578,6 +622,20 @@ ELK container'larını ve Elasticsearch verisini (volume) silin:
 
 ```bash
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml down -v
+```
+
+Bu lab için çekilen image'ları silin:
+
+```bash
+docker image rm docker.elastic.co/elasticsearch/elasticsearch:9.6.0
+```
+
+```bash
+docker image rm docker.elastic.co/kibana/kibana:9.6.0
+```
+
+```bash
+docker image rm fluent/fluent-bit:5.2.2
 ```
 
 Ön Koşullar'da kurulan `novashop-cluster` Kind cluster'ını silin (başka cluster'lara dokunmaz):

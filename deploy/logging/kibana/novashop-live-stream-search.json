@@ -1,0 +1,18 @@
+{
+  "attributes": {
+    "title": "NovaShop — Canlı Sistem Log Akışı",
+    "description": "Panodaki log akışı paneli: tüm novashop-* kaynaklarından en yeni kayıtlar.",
+    "columns": ["log_source", "service", "level", "kubernetes.pod_name.keyword", "message"],
+    "sort": [["@timestamp", "desc"]],
+    "kibanaSavedObjectMeta": {
+      "searchSourceJSON": "{\"query\":{\"query\":\"\",\"language\":\"kuery\"},\"filter\":[],\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\"}"
+    }
+  },
+  "references": [
+    {
+      "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+      "type": "index-pattern",
+      "id": "novashop-all"
+    }
+  ]
+}

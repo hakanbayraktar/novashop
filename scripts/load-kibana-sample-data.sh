@@ -21,7 +21,7 @@ load_sample() {
     echo "==> Yükleniyor: $desc ($dataset)..."
     local response
     local code
-    code=$(curl -s -o /tmp/kibana-sample-$dataset.json -w '%{http_code}' -X POST -H "kbn-xsrf: true" "$KIBANA_URL/api/sample_data/$dataset")
+    code=$(curl -s -o /tmp/kibana-sample-$dataset.json -w '%{http_code}' -X POST -H "kbn-xsrf: true" -H "x-elastic-internal-origin: kibana" "$KIBANA_URL/api/sample_data/$dataset")
     echo "    HTTP $code"
     if [ "$code" != "200" ]; then
         echo "❌ HATA: $desc yüklenemedi: $(head -c 300 /tmp/kibana-sample-$dataset.json)" >&2

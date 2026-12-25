@@ -10,6 +10,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 DASHBOARD_FILE="$REPO_ROOT/deploy/logging/kibana/novashop-central-logging-dashboard.json"
 
+SEARCH_FILE="$REPO_ROOT/deploy/logging/kibana/novashop-live-stream-search.json"
+
 KIBANA_URL="${1:-http://localhost:15601}"
 echo "==> Kibana Merkezi Loglama Dashboard içe aktarılıyor: $KIBANA_URL"
 
@@ -23,6 +25,14 @@ until curl -s -f -H 'kbn-xsrf: true' "$KIBANA_URL/api/status" > /dev/null; do
     echo "    Kibana API bekleniyor ($KIBANA_URL)..."
     sleep 3
 done
+
+# Panodaki log akışı paneli bu kayıtlı aramaya bağlıdır; yoksa panel hata verir
+echo "==> Kayıtlı arama 'novashop-live-stream' kaydediliyor..."
+curl -sSf -o /dev/null -X POST \
+  -H "kbn-xsrf: true" \
+  -H "Content-Type: application/json" \
+  "$KIBANA_URL/api/saved_objects/search/novashop-live-stream?overwrite=true" \
+  --data-binary @"$SEARCH_FILE"
 
 # Dashboard Nesnesini Dosyadan Yükle / Güncelle
 echo "==> 'NovaShop — Merkezi Log ve Sistem Analiz Panosu' kaydediliyor..."

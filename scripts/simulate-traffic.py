@@ -46,8 +46,8 @@ def simulate_http_traffic(ui_url, count, inject_errors=False):
 
     for i in range(count):
         if inject_errors and random.random() < 0.4:
-            # Yapay 404 / 500 hata üretici
-            url = f"{ui_url}/api/invalid-payment-endpoint/{random.randint(100, 999)}"
+            # Gerçek 5xx üretir: UI istenen durum kodunu döndürür. HighHttpErrorRate yalnız 5xx sayar.
+            url = f"{ui_url}/utility/status/{random.choice([500, 503])}"
             try:
                 r = session.get(url, timeout=2)
                 errors += 1
@@ -376,7 +376,10 @@ def simulate_jaeger_traces(otel_url, count, inject_errors=False):
         except Exception:
             pass
 
-    print(f"    ✅ {sent}/{count} dağıtık iz (Trace) başarıyla Jaeger'a iletildi.")
+    if sent:
+        print(f"    ✅ {sent}/{count} dağıtık iz (Trace) Jaeger'a iletildi.")
+    else:
+        print(f"    ❌ 0/{count} iz iletildi: OTel Collector'a ulaşılamadı ({otel_url}). LAB-10 yığını kapalı olabilir.")
 
 # ------------------------------------------------------------------------------
 # ANA PROGRAM VE MODLAR
