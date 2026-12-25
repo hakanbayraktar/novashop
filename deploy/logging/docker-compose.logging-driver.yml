@@ -42,11 +42,3 @@ services:
         fluentd-address: "localhost:24224"
         fluentd-async: "true"
         tag: "novashop.orders"
-
-  jenkins:
-    logging:
-      driver: "fluentd"
-      options:
-        fluentd-address: "localhost:24224"
-        fluentd-async: "true"
-        tag: "jenkins.cicd"
