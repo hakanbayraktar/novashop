@@ -84,17 +84,19 @@ if [ -f /etc/docker/daemon.json ]; then
     sudo cp /etc/docker/daemon.json /etc/docker/daemon.json.bak
 fi
 
-cat << DOCKER_JSON | sudo tee /etc/docker/daemon.json
-{
-  "insecure-registries": [
-    "127.0.0.1:18082",
-    "localhost:18082",
-    "${LOCAL_IP}:18082",
-    "${HARBOR_HOSTNAME}",
-    "${HARBOR_HOSTNAME}:18082"
-  ]
-}
-DOCKER_JSON
+# Var olan ayarlar korunur, yalnız Harbor adresleri listeye eklenir
+sudo python3 - "127.0.0.1:18082" "localhost:18082" "${LOCAL_IP}:18082" "${HARBOR_HOSTNAME}" "${HARBOR_HOSTNAME}:18082" << 'PY'
+import json, os, sys
+yol = "/etc/docker/daemon.json"
+ayar = {}
+if os.path.exists(yol) and os.path.getsize(yol):
+    with open(yol) as f:
+        ayar = json.load(f)
+liste = ayar.setdefault("insecure-registries", [])
+liste += [a for a in sys.argv[1:] if a not in liste]
+with open(yol, "w") as f:
+    json.dump(ayar, f, indent=2)
+PY
 
 # Local DNS yönlendirmesi ekle (Harbor token servisinin Cloudflare proxy'sine takılmasını önler)
 if ! grep -q "${HARBOR_HOSTNAME}" /etc/hosts; then
