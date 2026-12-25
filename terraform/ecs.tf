@@ -174,7 +174,7 @@ resource "aws_ecs_task_definition" "ui" {
   container_definitions = jsonencode([
     {
       name      = "ui"
-      image     = "public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2"
+      image     = "public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3"
       essential = true
       user      = "appuser"
       portMappings = [
@@ -204,7 +204,7 @@ resource "aws_ecs_task_definition" "ui" {
   }
 }
 
-# 10. ECS Fargate Servisi (Çoklu AZ, Private Subnet, Rolling Update)
+# 10. ECS Fargate Servisi (Çoklu AZ, Public Subnet, Rolling Update)
 resource "aws_ecs_service" "ui" {
   name            = "novashop-ui-service"
   cluster         = aws_ecs_cluster.main.id

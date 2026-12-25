@@ -2,13 +2,13 @@
 
 | Seviye | Profil / Araçlar | Açık Portlar |
 |---|---|---|
-| İleri | AWS ECS Fargate, ALB, Terraform, GitHub Actions, CloudWatch | 80/443 (ALB) |
+| İleri | AWS ECS Fargate, ALB, Terraform, GitHub Actions, CloudWatch | 80 (ALB) |
 
 ---
 
 ### Amaç
 
-NovaShop mikroservislerini sunucusuz (Serverless) konteyner altyapısı olan **Amazon ECS Fargate** üzerinde çalıştırmak; altyapıyı **Terraform IaC** ile modüler olarak kurmak, ön yüze **Application Load Balancer (ALB)** ile yüksek erişilebilirlik sağlamak, **GitHub Actions** ile sürekli dağıtım (CD) uygulamak ve **CloudWatch Container Insights** ile sistem metriklerini izleyip doğrulamak.
+NovaShop mikroservislerini sunucusuz (Serverless) konteyner altyapısı olan **Amazon ECS Fargate** üzerinde çalıştırmak; altyapıyı **Terraform IaC** ile modüler olarak kurmak, ön yüze **Application Load Balancer (ALB)** ile yüksek erişilebilirlik sağlamak, **GitHub Actions** ile task definition dosyalarını doğrulamak ve **CloudWatch Container Insights** ile sistem metriklerini izleyip doğrulamak.
 
 ---
 
@@ -16,11 +16,11 @@ NovaShop mikroservislerini sunucusuz (Serverless) konteyner altyapısı olan **A
 
 - Sunucu veya sanal makine (EC2) yönetimi gerektirmeyen **Serverless Container (AWS Fargate)** çalışma mantığını kavramak.
 - ECS bileşenlerini (**Cluster, Task Definition, Service, Task**) uçtan uca yapılandırmak.
-- **Application Load Balancer (ALB)** ve **Target Group** ile HTTP/HTTPS trafiğini Fargate görevlerine yük dengelemek.
+- **Application Load Balancer (ALB)** ve **Target Group** ile HTTP trafiğini Fargate görevlerine yük dengelemek.
 - Spring Boot Actuator `/actuator/health` endpoint'ini ALB sağlık kontrolü ile entegre etmek.
 - **Terraform IaC** modülleri ile ECS Fargate, ALB ve CloudWatch bileşenlerini kodla yönetmek.
 - **CloudWatch Container Insights** ve `awslogs` sürücüsü ile CPU/Bellek metriklerini ve dağıtık logları izlemek.
-- **GitHub Actions** boru hattı üzerinden Amazon ECS servisine kesintisiz Rolling Update dağıtımı yapmak.
+- **GitHub Actions** iş akışıyla ECS task definition dosyalarını doğrulamak.
 
 ---
 
@@ -31,7 +31,7 @@ NovaShop mikroservislerini sunucusuz (Serverless) konteyner altyapısı olan **A
 
 - **Önceki Lablar:** [LAB-01](../LAB-01/README.md) ve [LAB-03](../LAB-03/README.md) tamamlanmış olmalıdır. Terraform komutlarını ilk kez kullanacaksanız önce [LAB-02](../LAB-02/README.md) 2. bölümüne bakın.
 - **AWS Hesabı:** ECS, ALB, CloudWatch ve ECR izinlerine sahip AWS IAM kimliği.
-- **Yüklü Araçlar:** AWS CLI v2, Terraform v1.5+, `curl`, Git.
+- **Yüklü Araçlar:** AWS CLI v2, Terraform v1.5+, `curl`, `jq`, Git.
 
 ---
 
@@ -39,7 +39,7 @@ NovaShop mikroservislerini sunucusuz (Serverless) konteyner altyapısı olan **A
 
 ```mermaid
 graph TD
-    User([Müşteri / Tarayıcı]) -->|HTTP :80 / HTTPS :443| ALB[Application Load Balancer<br/>novashop-alb]
+    User([Müşteri / Tarayıcı]) -->|HTTP :80| ALB[Application Load Balancer<br/>novashop-alb]
 
     subgraph AWS VPC 10.0.0.0/16
         subgraph Public Subnets
@@ -128,7 +128,7 @@ Proje köküne dönün:
 cd ~/novashop
 ```
 
-Fargate üzerinde çalışan görev tanımını (`deploy/ecs/task-definition-ui.json`) inceleyin:
+Repodaki görev tanımı örneğini (`deploy/ecs/task-definition-ui.json`) inceleyin; 1. adımda kurulan görev tanımı `terraform/ecs.tf` içindedir ve aynı image, kullanıcı ve portu kullanır:
 
 ```bash
 cat deploy/ecs/task-definition-ui.json | jq '.containerDefinitions[0] | {name, image, user, portMappings}'
@@ -137,7 +137,7 @@ cat deploy/ecs/task-definition-ui.json | jq '.containerDefinitions[0] | {name, i
 ```json
 {
   "name": "ui",
-  "image": "public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2",
+  "image": "public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3",
   "user": "appuser",
   "portMappings": [
     {
@@ -148,7 +148,7 @@ cat deploy/ecs/task-definition-ui.json | jq '.containerDefinitions[0] | {name, i
   ]
 }
 ```
-*Açıklama:* Konteynerin `user: "appuser"` (UID 1000) ile non-root çalıştığı ve salt AWS VPC ağ modunda izole edildiği doğrulanır.
+*Açıklama:* Container'ın `user: "appuser"` (UID 1000) ile non-root çalıştığı ve 8080 portunu açtığı görülür.
 
 ---
 
@@ -161,6 +161,25 @@ ALB adresini değişkene alın:
 ```bash
 ALB_DNS=$(terraform -chdir=terraform output -raw alb_dns_name)
 ```
+
+Target group adresini değişkene alın:
+
+```bash
+TG_ARN=$(aws elbv2 describe-target-groups --names novashop-ecs-ui-tg --region us-east-1 --query "TargetGroups[0].TargetGroupArn" --output text)
+```
+
+Bütün hedefler `healthy` olana kadar bekleyin. Servis kararlı görünse de uygulama henüz açılıyor olabilir; beklemeden istek atarsanız `502 Bad Gateway` alabilirsiniz:
+
+```bash
+aws elbv2 wait target-in-service --target-group-arn "$TG_ARN" --region us-east-1
+```
+
+Hedeflerin durumunu listeleyin:
+
+```bash
+aws elbv2 describe-target-health --target-group-arn "$TG_ARN" --region us-east-1 --query "TargetHealthDescriptions[].TargetHealth.State" --output text
+```
+*Beklenen çıktı:* `healthy healthy`
 
 Spring Boot Actuator sağlık kontrolünü çağırın:
 
@@ -217,7 +236,7 @@ aws cloudwatch list-metrics --namespace ECS/ContainerInsights --region us-east-1
 
 ---
 
-#### 5. GitHub Actions ile Otomatik ECS Dağıtımı
+#### 5. GitHub Actions ile Task Definition Doğrulama
 
 `novashop-ecs-ci.yml` iş akışı `archive/github-actions/` klasöründe durur. GitHub yalnız `.github/workflows/` altındakileri çalıştırdığı için dosyayı oraya kopyalayın:
 
@@ -239,7 +258,7 @@ Kendi GitHub reponuza gönderin:
 git push origin main
 ```
 
-GitHub **Actions** sayfasında **NovaShop Amazon ECS Fargate CI/CD** akışını izleyin. Akış task definition JSON dosyalarını doğrular; dağıtım adımı simülasyondur, ECS servisini güncellemez.
+GitHub **Actions** sayfasında **NovaShop Amazon ECS Fargate CI/CD** akışını izleyin. Akış task definition JSON dosyalarını doğrular; dağıtım adımı simülasyondur, ECS servisini güncellemez. `AWS_ROLE_ARN` secret'ı tanımlı değilse AWS kimlik adımı hata gösterir, akış yine de devam eder.
 
 ---
 
@@ -277,7 +296,7 @@ bash scripts/verify/verify-lab-14.sh "$ALB_DNS"
 
 #### Senaryo 2: ALB Target Group Durumu `unhealthy` (HTTP 502 / 504)
 - **Belirti:** ALB DNS adresine istek atıldığında `502 Bad Gateway` dönüyor ve target group'ta hedefler `unhealthy` görünüyor.
-- **Teşhis:** `aws elbv2 describe-target-health --target-group-arn <TG_ARN>`.
+- **Teşhis:** `aws elbv2 describe-target-health --target-group-arn "$TG_ARN" --region us-east-1` (`TG_ARN` 3. adımda tanımlanır).
 - **Güvenli Çözüm:** ECS servis güvenlik grubunun (`novashop-ecs-service-sg`), ALB güvenlik grubundan (`novashop-alb-sg`) gelen 8080 portuna izin verdiğini doğrulayın.
 
 ---
@@ -331,13 +350,20 @@ cd ~/novashop/terraform
 ```bash
 terraform destroy -auto-approve
 ```
-*Beklenen çıktı:* `Destroy complete!`. `-target=aws_ecs_service.ui` yalnız servisi siler; ALB ve VPC ücret yazmaya devam eder.
+*Beklenen çıktı:* `Destroy complete!`. ECS servisinin silinmesi 5–10 dakika sürebilir. Komutu `-target` olmadan çalıştırın; `-target=aws_ecs_service.ui` yalnız servisi siler, ALB ve VPC ücret yazmaya devam eder.
 
-Container Insights log grubunu Terraform değil ECS oluşturur; ayrıca silin:
+Container Insights log grubunu Terraform değil AWS oluşturur; ayrıca silin:
 
 ```bash
 aws logs delete-log-group --log-group-name /aws/ecs/containerinsights/novashop-ecs-cluster/performance --region us-east-1
 ```
+
+Birkaç dakika sonra grubun kalmadığını kontrol edin. Son metrikler gecikmeli yazıldığında grup yeniden oluşur:
+
+```bash
+aws logs describe-log-groups --log-group-name-prefix /aws/ecs/containerinsights/novashop-ecs-cluster --region us-east-1 --query "logGroups[].logGroupName" --output text
+```
+*Beklenen çıktı:* boş. Grubun adı görünürse silme komutunu yeniden çalıştırın.
 
 Pratik görevde değiştirdiğiniz replika sayısını geri alın:
 

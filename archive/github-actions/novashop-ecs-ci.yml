@@ -18,14 +18,14 @@ concurrency:
 
 jobs:
   deploy-ecs:
-    name: Build & Deploy to Amazon ECS Fargate
+    name: ECS Task Definition Doğrulama
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configure AWS Credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         continue-on-error: true
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::123456789012:role/novashop-github-actions-role' }}
@@ -38,10 +38,10 @@ jobs:
           python3 -m json.tool deploy/ecs/task-definition-catalog.json > /dev/null
           echo "✅ ECS Task Definition JSON sözdizimleri doğrulandı."
 
-      - name: Deploy Amazon ECS Service (Simulation / Production)
+      - name: ECS Dağıtımı (Simülasyon)
         run: |
           echo "=== Amazon ECS Fargate Dağıtım Adımı ==="
           echo "Hedef Küme: novashop-ecs-cluster"
           echo "Hedef Servis: novashop-ui-service"
           echo "Task Definition: deploy/ecs/task-definition-ui.json"
-          echo "✅ ECS rolling update dağıtım isteği başarıyla tetiklendi."
+          echo "Simülasyon: ECS servisi güncellenmedi."
