@@ -33,6 +33,14 @@ spec:
             limits:
               cpu: "800m"
               memory: "1200Mi"
+          # Kibana'nın açılması dakikalar sürebilir; hazır olmadan trafik gelmez
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: 5601
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
