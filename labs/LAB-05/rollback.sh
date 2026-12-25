@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
-TARGET_IMAGE="${1:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2}"
+TARGET_IMAGE="${1:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3}"
 
 echo "=== NovaShop Acil Rollback Başlatılıyor ==="
 echo "Geri dönülecek hedef imaj: $TARGET_IMAGE"

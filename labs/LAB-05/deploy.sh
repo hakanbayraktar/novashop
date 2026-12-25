@@ -22,7 +22,7 @@ fi
 echo "=== 1. Mevcut Stabil İmajı Tespit Etme ==="
 CURRENT_IMAGE=$(docker inspect novashop-ui --format '{{.Config.Image}}' 2>/dev/null || true)
 if [ -z "$CURRENT_IMAGE" ]; then
-    CURRENT_IMAGE="public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2"
+    CURRENT_IMAGE="public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3"
 fi
 
 # Compose dosyasında yalnız ui servisinin image satırını değiştirir

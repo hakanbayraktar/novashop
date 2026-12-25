@@ -1,6 +1,11 @@
 name: 02 - NovaShop CI/CD Pipeline (Docker Hub & EC2 Deploy)
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/ui/**'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,14 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.tag }}
-      image_uri: ${{ steps.meta.outputs.image_uri }}
 
     steps:
       - name: Repoyu Klonla
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Java 21 Kurulumu
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -32,7 +36,7 @@ jobs:
           ./mvnw test -B -q
 
       - name: Docker Hub Girişi
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -41,19 +45,17 @@ jobs:
         id: meta
         run: |
           SHORT_SHA=$(git rev-parse --short HEAD)
-          IMAGE_URI="${{ secrets.DOCKERHUB_USERNAME }}/novashop-ui:${SHORT_SHA}"
           echo "tag=${SHORT_SHA}" >> $GITHUB_OUTPUT
-          echo "image_uri=${IMAGE_URI}" >> $GITHUB_OUTPUT
 
       - name: Docker Buildx Kurulumu
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Docker İmajını Derle ve Docker Hub'a Gönder
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: src/ui
           push: true
-          tags: ${{ steps.meta.outputs.image_uri }}
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/novashop-ui:${{ steps.meta.outputs.tag }}
 
   deploy-to-ec2:
     name: Deploy to EC2 with Docker Compose
@@ -62,9 +64,10 @@ jobs:
 
     steps:
       - name: SSH ile EC2'ye Dağıtım Yap
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         env:
-          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
+          # GitHub, secret içeren değeri job'lar arasında aktarmaz; tam ad burada kurulur
+          IMAGE_URI: ${{ secrets.DOCKERHUB_USERNAME }}/novashop-ui:${{ needs.build-and-push.outputs.image_tag }}
         with:
           host: ${{ vars.EC2_HOST }}
           username: ${{ vars.EC2_USER || 'ubuntu' }}
@@ -78,15 +81,13 @@ jobs:
 
             # docker-compose.prod.yml dosyasını hazırla
             cat << 'EOF' > docker-compose.prod.yml
-            version: '3.8'
-
             networks:
               novashop-net:
                 driver: bridge
 
             services:
               catalog:
-                image: public.ecr.aws/aws-containers/retail-store-sample-catalog:1.6.2
+                image: public.ecr.aws/aws-containers/retail-store-sample-catalog:1.6.3
                 container_name: novashop-catalog
                 restart: unless-stopped
                 networks:

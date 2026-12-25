@@ -117,7 +117,7 @@ Tablodaki her bağlantı adım adım kurulum ve uygulama kılavuzunu içerir. Sa
 | [LAB-02](labs/LAB-02/README.md) | AWS 2-Tier altyapı: VPC, EC2 Web, Single-AZ RDS MySQL ve Terraform IaC | `bash scripts/verify/verify-lab-02.sh --config-only` |
 | **[LAB-03*](labs/LAB-03/README.md)** | Dockerfile, Docker CLI ve Compose | `bash scripts/compose-starter.sh up`; `bash scripts/verify/verify-lab-03.sh` |
 | [LAB-04](labs/LAB-04/README.md) | EC2 üzerinde 3-tier Compose, Nginx ve TLS | `bash scripts/compose-3tier.sh up`; `bash scripts/verify/verify-lab-04.sh` |
-| **[LAB-05*](labs/LAB-05/README.md)** | GitHub Actions, OIDC, ECR ve rollback | `bash scripts/verify/verify-lab-05.sh` |
+| **[LAB-05*](labs/LAB-05/README.md)** | GitHub Actions, Docker Hub, EC2 ve rollback | `bash scripts/verify/verify-lab-05.sh` |
 | **[LAB-06*](labs/LAB-06/README.md)** | Kind, kubectl ve Helm | `bash scripts/setup-kind-cluster.sh`; `bash scripts/verify/verify-lab-06.sh` |
 | **[LAB-07*](labs/LAB-07/README.md)** | GitLab, Jenkins ve Harbor | `bash scripts/verify/verify-lab-07.sh` |
 | **[LAB-08*](labs/LAB-08/README.md)** | SonarQube, Trivy, Gitleaks ve SBOM | `bash scripts/generate-sbom.sh`; `bash scripts/verify/verify-lab-08.sh` |

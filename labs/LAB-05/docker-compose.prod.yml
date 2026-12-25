@@ -4,7 +4,7 @@ networks:
 
 services:
   catalog:
-    image: public.ecr.aws/aws-containers/retail-store-sample-catalog:1.6.2
+    image: public.ecr.aws/aws-containers/retail-store-sample-catalog:1.6.3
     container_name: novashop-catalog
     restart: unless-stopped
     networks:
