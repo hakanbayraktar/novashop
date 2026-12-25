@@ -66,7 +66,7 @@ flowchart TD
 GitHub reponuzda **Settings > Secrets and variables > Actions** sayfasına gidin.
 
 #### 1. Repository Secrets (Gizli Değerler)
-`New repository secret` butonuna tıklayarak aşağıdaki **4 gizli anahtarı** ekleyin:
+`New repository secret` butonuna tıklayarak aşağıdaki **5 gizli anahtarı** ekleyin. `EC2_SSH_KEY` için önce tablonun altındaki adımı uygulayın:
 
 | Secret Adı | Nereden Alınır? / Değer | Açıklama |
 |---|---|---|
@@ -74,9 +74,21 @@ GitHub reponuzda **Settings > Secrets and variables > Actions** sayfasına gidin
 | `DOCKERHUB_TOKEN` | Docker Hub > **Account Settings > Security > New Access Token** | Docker Hub için Read/Write yetkili token (`dckr_pat_...`) |
 | `AWS_ACCESS_KEY_ID` | AWS IAM konsolundan alınan erişim anahtarı | EC2 sunucusunu otomatik oluşturmak için |
 | `AWS_SECRET_ACCESS_KEY` | AWS IAM konsolundan alınan gizli anahtar | EC2 sunucusunu otomatik oluşturmak için |
+| `EC2_SSH_KEY` | `~/.ssh/novashop-key.pem` dosyasının tam içeriği | EC2 sunucusuna SSH ile bağlanmak için |
 
-> [!NOTE]
-> `EC2_SSH_KEY` secret'ı, 1. Adımdaki altyapı iş akışı çalıştırıldıktan sonra üretilen anahtarla eklenecektir.
+SSH anahtarını kendi bilgisayarınızda oluşturun. LAB-02'den `~/.ssh/novashop-key.pem` duruyorsa bu komutu atlayın ve o dosyayı kullanın:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/novashop-key.pem -N ""
+```
+
+Private key'i ekrana yazdırın; `BEGIN` ve `END` satırları dahil hepsini `EC2_SSH_KEY` secret'ına yapıştırın:
+
+```bash
+cat ~/.ssh/novashop-key.pem
+```
+
+Bu anahtarı repoya eklemeyin ve workflow artifact'i olarak yüklemeyin; herkese açık bir repoda artifact'leri GitHub hesabı olan herkes indirebilir.
 
 #### 2. Repository Variables (Genel Değişkenler)
 Aynı sayfada **Variables** sekmesine geçin ve `New repository variable` butonu ile ekleyin:
@@ -133,21 +145,18 @@ Sunucuyu AWS konsolunda elle kurmak yerine **`01 - AWS EC2 Altyapı Kurulumu (In
 
 **İş Akışı Arka Planda Neler Yapar?**
 - `novashop-web-sg` adında güvenlik grubu oluşturup **22 (SSH)**, **80 (HTTP)**, **443 (HTTPS)** ve **8888 (UI)** portlarını açar.
-- `novashop-key` adında bir SSH Key Pair oluşturur. LAB-02'den kalan aynı adlı anahtar varsa onu kullanır ve artifact üretmez; `EC2_SSH_KEY` için `~/.ssh/novashop-key.pem` dosyanızı kullanın.
+- `EC2_SSH_KEY` secret'ından public key'i üretir ve AWS'ye `novashop-key` adıyla kaydeder. Private key AWS'ye gönderilmez. LAB-02'den kalan aynı adlı anahtar varsa onu kullanır.
 - SSH (22), GitHub runner IP adresleri sabit olmadığı için herkese açıktır. Lab bitince Cleanup adımını mutlaka uygulayın.
 - Ubuntu 26.04 LTS sunucusunu başlatır; `user_data` betiği ile sunucu açılırken **Docker Engine**, **Docker Compose Plugin**, **git** ve **curl** paketlerini otomatik kurar.
-- Sunucu hazır olduğunda `Public IP` adresini ekrana yazdırır ve SSH anahtarını artifact olarak sunar.
+- Sunucu hazır olduğunda `Public IP` adresini ekrana yazdırır.
 
 ---
 
-#### 2. Sunucu IP ve SSH Anahtarını GitHub'a Tanımlama
+#### 2. Sunucu IP'sini GitHub'a Tanımlama
 
 1. Çalışan iş akışının özet sayfasına (**Summary**) gidin.
 2. Sayfanın en altındaki **Dağıtım Özeti** tablosunda sunucunuzun `Public IP` adresini göreceksiniz.
-3. Sayfadaki **Artifacts** bölümünden `novashop-ec2-private-key` dosyasını indirin ve metin editörüyle açın.
-4. GitHub **Settings > Secrets and variables > Actions** sayfasına dönün:
-   - **Variables** sekmesine gidin: `EC2_HOST` adında yeni değişken ekleyin ve değer olarak sunucunun `Public IP` adresini yazın.
-   - **Secrets** sekmesine gidin: `EC2_SSH_KEY` adında yeni secret ekleyin ve indirdiğiniz `novashop-key.pem` dosyasının tam metin içeriğini yapıştırın.
+3. GitHub **Settings > Secrets and variables > Actions > Variables** sekmesine dönün, `EC2_HOST` adında yeni değişken ekleyin ve değer olarak sunucunun `Public IP` adresini yazın.
 
 Artık ortamınız dağıtıma %100 hazırdır!
 
@@ -250,7 +259,7 @@ curl -s http://127.0.0.1:8888/actuator/health
 - **Belirti:** `appleboy/ssh-action` adımında sunucuya bağlanamama.
 - **Çözüm:** 
   1. `EC2_HOST` değişkeninin doğru Public IP olduğunu kontrol edin.
-  2. `EC2_SSH_KEY` secret'ının başında `-----BEGIN RSA PRIVATE KEY-----` ve sonunda `-----END RSA PRIVATE KEY-----` satırlarının tam olduğunu teyit edin.
+  2. `EC2_SSH_KEY` secret'ının başındaki `BEGIN` ve sonundaki `END` satırlarının tam olduğunu teyit edin.
   3. Güvenlik grubunda Port 22'nin açık olduğunu doğrulayın.
 
 #### Senaryo 3: EC2'de Docker İzni Hatası (`permission denied while trying to connect to the Docker daemon`)
