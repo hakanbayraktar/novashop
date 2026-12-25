@@ -353,6 +353,15 @@ bash scripts/verify/verify-lab-09.sh
 
 ---
 
+### Pratik Uygulama Görevi
+
+Temizlik'ten önce, 6. adımdaki fork'unuzda uygulayın:
+
+1. `~/novashop-fork` klasöründeki `charts/novashop/values.yaml` dosyasında `ui.replicaCount` değerini `1`'den `2`'ye çıkarıp commit ve push edin.
+2. Argo CD arayüzünde uygulamanın otomatik senkronize oluşunu ve UI pod sayısının 2'ye yükseldiğini gözlemleyin.
+
+---
+
 ### Temizlik
 
 Application'ı silin; finalizer, oluşturduğu kaynakları da siler:
@@ -382,10 +391,3 @@ kubectl delete namespace argocd novashop
 ```bash
 rm -rf ~/novashop-fork
 ```
-
----
-
-### Pratik Uygulama Görevi
-
-1. Git deposundaki `values.yaml` dosyasında `ui.replicaCount` değerini `1`'den `2`'ye çıkarıp commit edip push edin.
-2. Argo CD arayüzünde uygulamanın otomatik senkronize oluşunu ve UI pod sayısının 2'ye yükseldiğini gözlemleyin.
