@@ -57,7 +57,7 @@ services:
     image: jaegertracing/all-in-one:1.55
     container_name: novashop-jaeger
     ports:
-      - "16686:16686" # Web UI
+      - "127.0.0.1:16686:16686" # Web UI; dışarıdan SSH tüneliyle açılır
     environment:
       - COLLECTOR_OTLP_ENABLED=true
     deploy:
@@ -75,7 +75,7 @@ services:
     volumes:
       - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
     ports:
-      - "4466:4318" # OTLP HTTP, host port from the approved training port list
+      - "127.0.0.1:4466:4318" # OTLP HTTP; yalnızca sunucu içinden kullanılır
     deploy:
       resources:
         limits:

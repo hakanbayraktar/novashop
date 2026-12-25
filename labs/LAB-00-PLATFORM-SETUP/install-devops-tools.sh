@@ -134,7 +134,7 @@ echo " • Docker Compose: $(docker compose version 2>/dev/null || echo 'Compose
 echo " • Containerd    : $(containerd --version 2>/dev/null || echo 'Kuruldu')"
 echo " • AWS CLI       : $(aws --version 2>/dev/null || echo 'Kuruldu')"
 echo " • Terraform     : $(terraform version 2>/dev/null | head -n 1 || echo 'Kuruldu')"
-echo " • kubectl       : $(kubectl version --client --short 2>/dev/null || echo 'Kuruldu')"
+echo " • kubectl       : $(kubectl version --client 2>/dev/null | head -n 1 || echo 'Kuruldu')"
 echo " • Kind          : $(kind version 2>/dev/null || echo 'Kuruldu')"
 echo " • Helm          : $(helm version --short 2>/dev/null || echo 'Kuruldu')"
 echo "======================================================================"

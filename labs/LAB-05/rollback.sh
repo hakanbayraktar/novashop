@@ -13,10 +13,10 @@ TARGET_IMAGE="${1:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2}"
 echo "=== NovaShop Acil Rollback Başlatılıyor ==="
 echo "Geri dönülecek hedef imaj: $TARGET_IMAGE"
 
-sed -i.bak -E "s|image: .*novashop-ui:[^ \"']+|image: ${TARGET_IMAGE}|g" "$COMPOSE_FILE"
-rm -f "${COMPOSE_FILE}.bak" 2>/dev/null || true
+sed -i.bak -E "/^  ui:/,/container_name:/ s|^([[:space:]]*image:).*|\1 ${TARGET_IMAGE}|" "$COMPOSE_FILE"
+rm -f "${COMPOSE_FILE}.bak"
 
-docker compose -f "$COMPOSE_FILE" up -d ui
+docker compose -f "$COMPOSE_FILE" up -d --wait ui
 
 echo "Rollback tamamlandı. Konteyner durumu:"
 docker compose -f "$COMPOSE_FILE" ps

@@ -72,14 +72,14 @@ else
     echo "⚠️ UYARI: HTTP 80 portu $HTTP_CODE döndü (Beklenen: 301/302 yönlendirme)."
 fi
 
-# 2. HTTPS Ana Sayfa ve Marka Doğrulama
-echo "2. HTTPS üzerinden ana sayfa ve NovaShop marka kontrolü..."
-HOME_PAGE=$(curl "${CURL_OPTS[@]}" "https://${TARGET_HOST}/" 2>/dev/null || echo "")
+# 2. HTTPS Ana Sayfa Başlığı Doğrulama
+echo "2. HTTPS üzerinden ana sayfa başlık kontrolü..."
+HOME_PAGE=$(curl "${CURL_OPTS[@]}" -H "Accept: text/html" "https://${TARGET_HOST}/" 2>/dev/null || echo "")
 
-if echo "$HOME_PAGE" | grep -q "NovaShop DevOps Store"; then
-    echo "✅ HTTPS erişimi ve marka başlığı ('NovaShop DevOps Store') doğrulandı."
+if echo "$HOME_PAGE" | grep -qE "<title>(Demo Store|NovaShop DevOps Store)</title>"; then
+    echo "✅ HTTPS erişimi ve mağaza başlığı ('Demo Store') doğrulandı."
 else
-    echo "❌ HATA: HTTPS ana sayfasında 'NovaShop DevOps Store' bulunamadı."
+    echo "❌ HATA: HTTPS ana sayfasında mağaza başlığı bulunamadı."
     exit 1
 fi
 

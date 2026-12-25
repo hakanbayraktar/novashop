@@ -1,523 +1,514 @@
-# LAB-11-CENTRALIZED-LOGGING — Kapsamlı Merkezi Loglama (ELK Stack): 5 Mikroservis, Kubernetes, Jenkins CI/CD, Docker ve Ubuntu Günlükleri
+# LAB-11 — Merkezi Loglama: Elasticsearch, Kibana ve Fluent Bit
 
----
+## Amaç
 
-| Seviye | Profil / Araçlar | Açık Portlar |
-| :--- | :--- | :--- |
-| **Orta - İleri** | **Elasticsearch 8.13, Kibana 8.13, Fluent Bit, Filebeat, Kind K8s, Jenkins** | `9200` (Elasticsearch), `15601 / 5601` (Kibana), `24224` (Fluent Bit), `18080` (Jenkins) |
+- Elasticsearch ve Kibana'yı kurup log index'leri için şablon tanımlamak.
+- Fluent Bit ile Kind pod loglarını ve Ubuntu sistem loglarını Elasticsearch'e göndermek.
+- Kibana'da data view, Discover (KQL ve `trace_id` korelasyonu) ve Lens panosu kurmak.
 
----
+## Ön Koşullar
 
-### Amaç
+- Docker ve Docker Compose v2, `kind`, `kubectl`, `helm`, `curl`, `jq`, `python3`.
+- ELK yaklaşık 2.5 GB RAM kullanır; ağır başka lab'ları kapatın.
 
-NovaShop ekosisteminde; **Elasticsearch 8.x** arama ve indeksleme motoru, **Kibana 8.x** analiz ve görselleştirme platformu ile ultra hafif **Fluent Bit** ve **Filebeat** log ileticilerinden oluşan kurumsal seviyede bir **Merkezi Günlükleme (ELK Stack)** altyapısı kurmaktır.
-
-Bu laboratuvarda hem terminal komutlarıyla (CLI / curl / bash) hem de web kullanıcı arayüzünden (Kibana UI) adım adım:
-1. Merkezi günlükleme altyapısını Docker Compose ile sıfırdan ayağa kaldırmak,
-2. Beş NovaShop mikroservisinin (`ui`, `catalog`, `cart`, `orders`, `checkout`), Kubernetes (Kind) podlarının, Jenkins CI/CD boru hattının ve Ubuntu işletim sisteminin loglarını tek merkezde toplamak,
-3. Üç gözlemlenebilirlik sütununu (**Log**, **Metric**, **Trace**) ve olay müdahalesindeki rollerini derinlemesine kavramak,
-4. **RED** (Rate, Errors, Duration) ve **USE** (Utilization, Saturation, Errors) metrik modelleri arasındaki farkı anlamak,
-5. SRE prensipleri olan **SLI**, **SLA**, **SLO**, **Error Budget** ve **Burn Rate** kavramlarını hem Grafana hem de Kibana Lens üzerinde formüle etmek,
-6. Elasticsearch REST API üzerinden indeks oluşturma, doküman ekleme (`_doc`), arama (`_search`) ve `keyword` vs `text` mapping farklarını deneyimlemek,
-7. Kibana Data Views (Index Patterns) tanımlamak ve Discover ekranında KQL (Kibana Query Language) ile arama ve `trace_id` korelasyonu yapmak,
-8. Jenkins CI/CD derleme, test ve güvenlik taraması loglarını ayrıştırıp incelemek,
-9. Kibana Lens ile sıfırdan manuel görsel panolar (Dashboard) tasarlamak ve Saved Objects API ile hazır panoları tek komutla içe aktarmak,
-10. Kibana Alerting ile log tabanlı eşik uyarı kuralları (Rules & Alerts) tanımlayıp hata yağmuru simülasyonu ile test etmek hedeflenir.
-
----
-
-### Ön Koşullar ve Hızlı Hazırlık
-
-> [!NOTE]
-> **Bellek ve Kaynak Yönetimi:** ELK yığını (Elasticsearch ve Kibana) yaklaşık 2.5 GB RAM kullanır. Kaynak kısıtı olan sistemlerde bu laboratuvara başlamadan önce önceki ağır profilleri veya arka planda çalışan gereksiz konteynerleri durdurmanız önerilir.
-
-1. **NovaShop Kubernetes Kümesinin Başlatılması (Önerilen):**
-   Mikroservis pod loglarının toplanabilmesi için Kind Kubernetes kümesinin ayakta olması önerilir:
-   ```bash
-   bash scripts/setup-kind-cluster.sh
-   ```
-   *Doğrulama:* `kubectl get pods -n novashop` komutunda 5 mikroservisin (`ui`, `catalog`, `cart`, `orders`, `checkout`) `Running` olduğu görülür.
-
-2. **Gerekli Sistem Araçları:**
-   - Docker v24+ ve Docker Compose v2+
-   - `curl`, `jq`, `python3`
-
----
-
-### Kazanımlar
-
-- **ELK Veri Akış Mimarisi:** Ham log satırının dosyadan çıkıp toplayıcı ajan (Fluent Bit) tarafından ayrıştırılması, Elasticsearch'te indekslenmesi ve Kibana üzerinde görselleştirilmesi zincirini uçtan uca yönetmek.
-- **Toplayıcı Karşılaştırması:** Filebeat, Fluent Bit ve Logstash arasındaki bellek tüketimi, hız ve mimari farkları bilerek doğru ajanı seçebilmek.
-- **Çok Katmanlı Günlük Toplama:**
-  - 5 Adet NovaShop Mikroservisi (`ui`, `catalog`, `cart`, `orders`, `checkout`),
-  - Jenkins CI/CD pipeline derleme, test, SonarQube ve Trivy güvenlik günlükleri,
-  - Kubernetes (Kind) pod günlükleri (`/var/log/pods/*`),
-  - Ubuntu Linux sistem ve kimlik doğrulama günlükleri (`/var/log/syslog`, `/var/log/auth.log`).
-- **Elasticsearch Mimarisi & Mapping:** Ters indeks (Inverted Index), doküman şemaları, `keyword` (filtreleme/agregasyon) ve `text` (tam metin araması) ayrımı.
-- **Dağıtık İzleme ve Log Korelasyonu:** Jaeger'da tespit edilen hatalı bir isteğin `trace_id` değeri ile Kibana Discover'da mikroservis zincirindeki tüm ilgili logları anında listelemek.
-- **SRE & Hata Bütçesi Formülasyonu:** Log ve zaman serisi üzerinden SLI/SLO hesaplamaları ve tükenme hızı (Burn Rate) yönetimi.
-
----
-
-### Mimari ve Günlük Akış Modeli
-
-```mermaid
-graph TD
-    subgraph Kaynak_Katmani ["Log Kaynakları (Log Producers)"]
-        MicroK8s["5 Mikroservis (Kind K8s Podları)<br/>ui, catalog, cart, orders, checkout<br/>/var/log/pods/*/*.log"]
-        JenkinsCont["Jenkins CI/CD Konteyneri<br/>Pipeline, SonarQube, Trivy Logları<br/>novashop-jenkins (Forward / Tail)"]
-        DockerCont["Docker Konteynerleri<br/>/var/lib/docker/containers/*/*.log"]
-        HostSys["Ubuntu Host Sistemi<br/>/var/log/syslog & /var/log/auth.log"]
-    end
-
-    subgraph Iletim_Katmani ["Hafif Log Toplayıcı (Forwarder)"]
-        FB["Fluent Bit Ajanı (:24224 & Tail)<br/>• Docker / K8s Parser & Filter<br/>• JSON Parsing & Trace-ID Çıkarıcı<br/>• Düşük Bellek Tüketimi (~25MB)"]
-    end
-
-    subgraph Depolama_Indeksleme ["Arama & İndeks Motoru"]
-        ES[("Elasticsearch 8.13 (:9200)<br/>• novashop-docker-*<br/>• novashop-k8s-*<br/>• novashop-jenkins-*<br/>• novashop-ubuntu-*")]
-    end
-
-    subgraph Analiz_Gorsellestirme ["Görselleştirme & Alarm"]
-        Kibana["Kibana Web Arayüzü (:5601)<br/>• Discover (KQL Arama & Trace Korelasyonu)<br/>• Lens Dashboardları (Metrik, Donut, Çizgi)<br/>• Alerting Rules (Eşik Bildirimleri)<br/>• Dev Tools (Konsol Sorguları)"]
-    end
-
-    MicroK8s -->|Tail : Pod Logs| FB
-    JenkinsCont -->|Forward / Tail| FB
-    DockerCont -->|Tail : JSON Logs| FB
-    HostSys -->|Tail : Syslog & Auth| FB
-
-    FB -->|"HTTP POST (Bulk API) :9200"| ES
-    ES <-->|"REST API"| Kibana
-```
-
----
-
-### Erişim Bilgileri ve Port Tablosu
-
-| Servis | URL / Port | Açıklama | Kimlik Doğrulama |
-| :--- | :--- | :--- | :---: |
-| **Kibana Web UI** | `http://<SUNUCU_IP>:15601` (veya `5601`) | Günlük analizi, Discover, panolar ve alarmlar | Doğrulama yok (Geliştirme / Test Modu) |
-| **Elasticsearch REST API** | `http://<SUNUCU_IP>:9200` | Doğrudan JSON sorguları ve küme sağlığı | `xpack.security=false` |
-| **Fluent Bit Forwarder** | `<SUNUCU_IP>:24224` | Docker daemon / uygulamalar için TCP/UDP forward | - |
-| **Jenkins Web UI** | `http://<SUNUCU_IP>:18080` | CI/CD boru hattı arayüzü | `admin` / `admin123` |
-
----
-
-### Üç Gözlemlenebilirlik Sütunu: Log vs. Metric vs. Trace
-
-Modern dağıtık mimarilerde sistem sağlığını anlamak için üç temel gözlemlenebilirlik bileşeni birlikte kullanılır:
-
-| Özellik | Metrik (Metric) | Günlük (Log) | Dağıtık İz (Trace) |
-| :--- | :--- | :--- | :--- |
-| **Tanım** | Sayısal, toplanabilir (aggregatable) zaman serisi verisi. | Zamana bağlı, bağlam içeren ayrık olay (discrete event) kaydı. | Bir isteğin mikroservisler arasındaki uçtan uca yolculuğu. |
-| **Format** | Sayısal sayaç, oran, histogram (`http_requests_total 4200`). | Yapılandırılmış JSON veya düz metin satırı. | Span ağacı (Tree of spans), süreler, `trace_id` ve `span_id`. |
-| **Hacim / Boyut** | Çok düşük (birkaç bayt / saniye). Depolaması ucuzdur. | Yüksek (her olay için yüzlerce bayt). Depolaması maliyetlidir. | Orta - Yüksek (örnekleme / sampling ile kontrol edilir). |
-| **Cevapladığı Soru** | *"Şu anda sistemde bir sorun var mı? İstek hızı ne? Hata oranı ne?"* | *"Tam olarak ne oldu? Hangi kod satırında exception fırlatıldı?"* | *"İstek nerede takıldı? 5 mikroservisten hangisi darboğaz yarattı?"* |
-| **Araç Örneği** | Prometheus, VictoriaMetrics, Datadog | Elasticsearch, Kibana, Grafana Loki, OpenSearch | Jaeger, OpenTelemetry, Zipkin, Tempo |
-
-#### Olay Müdahale Yaşam Döngüsü (Incident Triage Lifecycle)
-
-Bir arıza anında mühendisin izlediği standart adımlar:
-1. **Tespit (Metric):** Prometheus ve Grafana panosunda hata oranı metriği eşiği aşar, Alertmanager alarm üretir.
-2. **Konumlandırma (Trace):** Jaeger üzerinde yavaş veya 500 dönen istek açılır; çağrı ağacında gecikmenin veya hatanın `novashop-checkout` servisinden kaynaklandığı görülür.
-3. **Teşhis (Log):** Jaeger'daki `trace_id` kopyalanır, Kibana Discover arama çubuğuna yapıştırılır. `novashop-checkout` servisinin tam hata mesajı (`"Payment provider timeout after 5000ms"`) ve stack trace'i görülerek kök neden çözülür.
-
----
-
-### RED vs. USE Metrik Modelleri
-
-| Model | Kapsam | Bileşenler | Kullanım Yeri |
-| :--- | :--- | :--- | :--- |
-| **RED Modeli** | **İstek ve Servis Odaklı** | **Rate:** Saniyedeki istek sayısı (RPS)<br/>**Errors:** Başarısız istek sayısı (HTTP 5xx)<br/>**Duration:** İsteklerin tamamlanma süresi (Latency) | Mikroservisler, HTTP API'ler, Web arayüzleri |
-| **USE Modeli** | **Kaynak ve Donanım Odaklı** | **Utilization:** Kaynağın kullanım yüzdesi (% CPU, % RAM)<br/>**Saturation:** Kuyrukta bekleyen iş miktarı (Load Average)<br/>**Errors:** Donanım / ağ seviyesindeki hata sayısı | Sunucular, Sanal Makineler, Diskler, Ağ kartları |
-
----
-
-### SRE Disiplini: SLI, SLA, SLO, Error Budget ve Burn Rate
-
-```mermaid
-flowchart LR
-    SLI["<b>SLI (İndikatör)</b><br/>Gerçekte ne ölçüyoruz?<br/><i>Örn: Başarılı İstek Oranı</i>"] -->|Karşılaştırılır| SLO["<b>SLO (Mühendislik Hedefi)</b><br/>İç hedefimiz ne?<br/><i>Örn: %99.9 Başarı</i>"]
-    SLO -->|Güvence Sağlar| SLA["<b>SLA (Yasal Sözleşme)</b><br/>Müşteriye resmi taahhüt<br/><i>Örn: %99.5 altı tazminat</i>"]
-    SLO -->|Kalan Pay| EB["<b>Hata Bütçesi (Error Budget)</b><br/>100 - SLO = %0.1 Hata Payı<br/><i>İnovasyon ve sürüm riski payı</i>"]
-```
-
-1. **SLI (Service Level Indicator):** Ölçülen gerçek başarı oranıdır:
-   $$\text{SLI} = \frac{\text{Başarılı İstek Sayısı}}{\text{Toplam İstek Sayısı}} \times 100$$
-2. **SLO (Service Level Objective):** Mühendislik ve operasyon ekibinin iç hedefidir (Örn: Aylık $\%99.9$).
-3. **SLA (Service Level Agreement):** Müşteriyle yapılan sözleşmesel taahhüttür (Örn: $\%99.5$). Altına düşüldüğünde finansal cezalar devreye girer.
-4. **Hata Bütçesi (Error Budget):** Sistemin izin verilen hata toleransıdır:
-   $$\text{Hata Bütçesi} = 100\% - \text{SLO} = 100\% - 99.9\% = 0.1\%$$
-5. **Burn Rate (Tükenme Hızı):** Hata bütçesinin harcanma hızıdır. Normal tüketim 1x'tir. 14x hızında tükenen bir bütçe birkaç saat içinde aylık tüm hata payını tüketir. Hata bütçesi bittiğinde yeni özellik dağıtımları durdurulur ve teknik borç temizliğine odaklanılır.
-
----
-
-### Log Toplayıcı Karşılaştırması: Fluent Bit vs. Filebeat vs. Logstash
-
-| Kriter | Fluent Bit (CNCF) | Filebeat (Elastic) | Logstash (Elastic) |
-| :--- | :--- | :--- | :--- |
-| **Yazıldığı Dil** | C (Ultra Düşük Kaynak) | Go (Hafif) | Java / JRuby (Ağır) |
-| **Bellek Tüketimi** | **~10 - 25 MB** | ~20 - 40 MB | ~500 MB - 1.5 GB |
-| **Tasarım Amacı** | Bulut yerlisi (K8s / Docker) yüksek performanslı yönlendirme | Uç birimlerden doğrudan Elasticsearch'e dosya aktarımı | Karmaşık veri dönüşümü, zenginleştirme ve ağır Grok parsing |
-| **NovaShop Tercihi** | **Varsayılan Toplayıcı:** Düşük bellek tüketimiyle Kind podlarını ve Docker günlüklerini toplar. | Örnek yapılandırma ile entegre edilmiştir. | Yüksek bellek tüketimi nedeniyle tercih edilmemiştir. |
-
----
-
-## Adım Adım Uygulama Rehberi (CLI & Web UI)
-
----
-
-### ADIM 1: Merkezi Loglama Yığınını (ELK) Başlatma
-
-#### 1.1. Terminalden Başlatma (CLI)
-
-Proje dizininde Docker Compose komutunu çalıştırın:
+Bütün komutlar repo kökünden çalıştırılır:
 
 ```bash
 cd ~/novashop
-docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d
 ```
 
-**Konteyner Durumlarını İnceleme:**
-```bash
-docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml ps
-```
-*Beklenen Durum:* `novashop-elasticsearch`, `novashop-kibana` ve `novashop-fluent-bit` servislerinin `running (Up)` olması.
-
-**Elasticsearch Küme Sağlığını Sorgulama:**
-```bash
-curl -s http://localhost:9200/_cluster/health | jq .
-```
-*Beklenen Çıktı:*
-```json
-{
-  "cluster_name": "docker-cluster",
-  "status": "green",
-  "number_of_nodes": 1,
-  "active_primary_shards": 5
-}
-```
-
-#### 1.2. Web Tarayıcısından Doğrulama (UI)
-1. Tarayıcıda `http://<SUNUCU_IP>:9200` adresini açın:
-   - Ekranda `"number": "8.13.0"` ve `"tagline": "You Know, for Search"` JSON yanıtı görülmelidir.
-2. `http://<SUNUCU_IP>:5601` adresini açın:
-   - Kibana karşılama paneli yüklenecektir.
-
----
-
-### ADIM 2: Çok Kaynaklı Log Toplama Katmanları ve İndeksler
-
-NovaShop Fluent Bit yapılandırması ([deploy/logging/fluent-bit.conf](../../deploy/logging/fluent-bit.conf)) sunucudaki tüm günlükleri dinler:
-
-1. **5 NovaShop Mikroservisi:** `ui`, `catalog`, `cart`, `orders`, `checkout` (JSON formatlı stdout günlükleri).
-2. **Kubernetes Podları:** Kind kümesinde `/var/log/pods/*/*/*.log` altındaki pod günlükleri (`novashop-k8s-*`).
-3. **Jenkins CI/CD:** Derleme, test, SonarQube ve Trivy güvenlik taraması günlükleri (`novashop-jenkins-*`).
-4. **Ubuntu Linux Host:** Sistem ve SSH oturum günlükleri (`/var/log/syslog`, `/var/log/auth.log` -> `novashop-ubuntu-*`).
-5. **Docker Konteynerleri:** `/var/lib/docker/containers/*/*-json.log` yolu (`novashop-docker-*`).
-
-**Elasticsearch İndekslerini Listeleme (CLI):**
-```bash
-curl -s http://localhost:9200/_cat/indices?v
-```
-*Örnek Çıktı Tablosu:*
-```text
-health status index                           docs.count store.size
-green  open   novashop-docker-2026.09.16             620      280kb
-green  open   novashop-k8s-2026.09.16              48210     10.2mb
-green  open   novashop-jenkins-2026.09.16             85      120kb
-green  open   novashop-ubuntu-2026.09.16           14300      2.7mb
-```
-
----
-
-### ADIM 3: Elasticsearch API Deneyimi: Doküman Ekleme, Arama ve Mapping
-
-Elasticsearch arama motorunun temellerini kavramak için doğrudan API ile etkileşime geçelim.
-
-#### 3.1. Terminalden (curl ile) Doküman Ekleme ve Arama
-
-Örnek bir sipariş hatası kaydı ekleyin:
+Trafik ve log üreten Python betikleri `requests` modülünü kullanır; kurun:
 
 ```bash
-curl -s -X POST http://localhost:9200/novashop-demo/_doc \
-  -H "Content-Type: application/json" \
-  -d '{
-    "@timestamp": "2026-09-16T12:00:00Z",
-    "service": "novashop-checkout",
-    "level": "ERROR",
-    "http_status": 504,
-    "user_id": "usr-8821",
-    "trace_id": "c1d2e3f4a5b67890",
-    "message": "Payment gateway timeout after 5000ms"
-  }' | jq .
+sudo apt-get install -y python3-requests
 ```
-*Çıktı:* `"_id": "...", "result": "created"` dönecektir.
 
-**Eklenen Dokümanı Arama:**
+**Port uyarısı:** Bu lab aşağıdaki host portlarını kullanır; başka bir lab veya container bu portları tutuyorsa ELK başlamaz.
+
+| Port | Servis | Erişim |
+|---|---|---|
+| 9200 | Elasticsearch REST API | Sunucu içinden (`curl http://localhost:9200`) |
+| 15601 | Kibana | Tarayıcı (alan adı yuvası) |
+| 24224 | Fluent Bit forward (TCP/UDP) | Sunucu içinden; Docker fluentd logging driver |
+
+Portların boş olduğunu kontrol edin; doluysa portu tutan süreç görünür, boşsa `Portlar boş` yazar:
+
 ```bash
-curl -s "http://localhost:9200/novashop-demo/_search?q=level:ERROR" | jq '.hits.hits[0]._source'
+ss -ltnp | grep -E ':(9200|15601|24224) ' || echo "Portlar boş"
 ```
 
-#### 3.2. Kibana Dev Tools Konsolu ile Çalışma (UI)
+Doluysa portu tutan container'ı bulun ve o lab'ı kapatın (ör. başka bir ELK lab'ı):
 
-1. Kibana sol menüsünde en alta inip **Management ➔ Dev Tools** seçeneğine tıklayın.
-2. Konsol editörüne şu komutları yazın ve yeşil çalıştırma butonuna (▶) basın:
+```bash
+docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E ':(9200|15601|24224)->' || echo "Portları tutan container yok"
+```
+
+### NovaShop Kind cluster'ı
+
+Fluent Bit'in toplayacağı gerçek pod logları `novashop-cluster` Kind cluster'ındaki NovaShop servislerinden gelir. Cluster yoksa kurun (LAB-10'daki kurulumla aynıdır, 5-10 dakika sürer):
+
+```bash
+bash scripts/setup-kind-cluster.sh
+```
+
+Betik şunları yapar:
+
+- `deploy/k8s/kind-cluster-config.yaml` ile 1 control-plane ve 2 worker node'lu cluster kurar ve `kubectl` context'ini `kind-novashop-cluster` yapar.
+- `novashop` namespace'ine Helm chart ile 5 servisi (ui, catalog, cart, orders, checkout) kurar. UI `http://localhost:30080` adresinde açılır.
+
+Log toplama için kritik olan, config dosyasındaki `extraMounts` bloğudur:
+
+```yaml
+  - role: worker
+    extraMounts:
+      - hostPath: /var/log/novashop-kind/worker1
+        containerPath: /var/log/pods
+```
+
+- kubelet her container'ın stdout/stderr çıktısını node içinde `/var/log/pods/<namespace>_<pod>_<uid>/<container>/0.log` dosyasına yazar.
+- Kind node'u bir Docker container'ıdır; bu dosyalar host'tan görünmez. `extraMounts` node'un `/var/log/pods` dizinini host'taki `/var/log/novashop-kind/worker1`'e bağlar, Fluent Bit logları host'tan okur.
+- Her worker ayrı dizine yazar. Aynı dizini paylaşsalar her kubelet tanımadığı pod dizinlerini siler ve loglar kaybolur.
+
+Pod'ların `Running` olduğunu ve log dizinlerinin host'ta oluştuğunu kontrol edin; dizin adları `novashop_<pod>_<uid>` biçimindedir:
+
+```bash
+kubectl get pods -n novashop
+ls /var/log/novashop-kind/worker1 /var/log/novashop-kind/worker2
+```
+
+## Mimari
+
+```mermaid
+flowchart LR
+    subgraph Host["Sunucu"]
+        Pods["Kind pod logları<br/>/var/log/novashop-kind/*/novashop_*"]
+        Sys["Ubuntu<br/>/var/log/syslog, /var/log/auth.log"]
+        Sim["scripts/simulate-traffic.py<br/>simüle loglar (simulated: true)"]
+    end
+    Pods --> FB["Fluent Bit"]
+    Sys --> FB
+    FB --> ES[("Elasticsearch :9200<br/>novashop-k8s-*<br/>novashop-ubuntu-*<br/>novashop-docker-*<br/>novashop-jenkins-*")]
+    Sim -->|_bulk API| ES
+    ES --> KB["Kibana :15601<br/>Discover, Lens"]
+```
+
+| Kaynak | Nasıl gelir | Index | Gerçek mi? |
+|---|---|---|---|
+| NovaShop pod logları | Fluent Bit `tail`: `/var/log/novashop-kind/*/novashop_*/*/*.log` | `novashop-k8s-*` | Gerçek |
+| Ubuntu sistem logları | Fluent Bit `tail`: `/var/log/syslog`, `/var/log/auth.log` | `novashop-ubuntu-*` | Gerçek |
+| Uygulama, Docker, Jenkins olayları | `simulate-traffic.py` doğrudan `_bulk` API'ye yazar | Dört index'in hepsi | Simülasyon, `simulated: true` |
+
+Simülatör, gerçek kaynaklarda olmayan alanları (`trace_id`, `service`, `level`, `http_status`, Jenkins `stage`) içeren düzenli olaylar üretir; korelasyon ve pano adımları bu alanları kullanır. Fluent Bit'in topladığı gerçek kayıtlarda `simulated` alanı yoktur.
+
+## Adım Adım Uygulama Rehberi
+
+### 1. Elasticsearch ve Kibana'yı başlatma
+
+Yığının tanımı `deploy/logging/docker-compose.logging.yml` dosyasındadır. Elasticsearch servisinin kritik satırları:
+
+```yaml
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+```
+
+- `discovery.type=single-node`: başka node aramaz, tek node'lu cluster olarak hemen açılır.
+- `xpack.security.enabled=false`: kullanıcı ve parola yoktur, HTTP ile erişilir. Yalnız eğitim içindir; gerçek ortamda güvenlik açık kalır.
+- `-Xms512m -Xmx512m`: Java heap 512 MB'ta sabittir; sunucudaki diğer lab'lara bellek kalır.
+
+Kibana aynı Docker ağında `http://elasticsearch:9200` adresine bağlanır ve host'ta `15601` portundan açılır.
+
+Yalnız Elasticsearch ve Kibana'yı başlatın. Fluent Bit sonra başlatılır: önce Adım 2'deki index template'i kurulmalıdır; aksi halde Fluent Bit index'leri varsayılan ayarlarla (1 replica) açar ve tek node'lu cluster `yellow` kalır.
+
+```bash
+docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d elasticsearch kibana
+```
+
+Elasticsearch'ün istek kabul etmesini bekleyin (20-60 sn), ardından sürümü sorgulayın; `8.13.0` yazmalıdır:
+
+```bash
+until curl -fsS http://localhost:9200/_cluster/health >/dev/null 2>&1; do sleep 2; done
+curl -s http://localhost:9200 | jq -r .version.number
+```
+
+Kibana'nın tamamen açılmasını bekleyin (1-2 dk), `hazır` yazınca adresini yazdırıp tarayıcıda açın. Kibana açılırken sayfayı açarsanız tarayıcı eksik eklenti listesi alır ve `Definition of plugin ... not found` hatası görünür. Parola sorulmaz; karşılama ekranında **Explore on my own**'a tıklayın:
+
+```bash
+until curl -s http://localhost:15601/api/status | grep -q '"level":"available"'; do sleep 3; done; echo hazır
+echo "https://$(hostname)-kibana.devopsatolyesi.com"
+```
+
+### 2. Index template tanımlama
+
+Index template, adı bir desene uyan her yeni index'e baştan uygulanacak ayarları ve alan türlerini (mapping) tanımlar. Fluent Bit her gün yeni bir index (`novashop-k8s-2026.11.20` gibi) açtığı için ayarlar index'e tek tek değil, template ile verilir.
+
+Kibana'da **Management > Dev Tools**'u açın, aşağıdaki isteği yapıştırıp ▶ ile çalıştırın:
 
 ```http
-POST novashop-demo/_doc
+PUT _index_template/novashop-lab-logs-v1
 {
-  "@timestamp": "2026-09-16T12:05:00Z",
-  "service": "novashop-cart",
-  "level": "WARN",
-  "message": "Stock is low for product ID 502"
+  "index_patterns": ["novashop-docker-*", "novashop-k8s-*", "novashop-jenkins-*", "novashop-ubuntu-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": true,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "message": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 1024 } } },
+        "log_source": { "type": "keyword" },
+        "simulated": { "type": "boolean" },
+        "service": { "type": "keyword" },
+        "level": { "type": "keyword" },
+        "trace_id": { "type": "keyword" },
+        "span_id": { "type": "keyword" },
+        "http_status": { "type": "integer" }
+      }
+    }
+  }
 }
 ```
 
-3. İndeksin otomatik oluşan şemasını (Mapping) inceleyin:
+Yanıt `"acknowledged": true` olmalıdır.
+
+- `number_of_replicas: 0`: replica shard, primary'den farklı bir node'a yerleşmek zorundadır. Tek node'da yeri olmadığı için atanmaz ve cluster `yellow` olur; 0 replica ile `green` olur.
+- `keyword` alanlar (`service`, `level`, `log_source`, `trace_id`) tam eşleşme, filtre ve gruplama için kullanılır; KQL `level: "ERROR"` ve Lens grupları bunları kullanır.
+- `message` hem `text` (kelime araması) hem `message.keyword` (tam değer) olarak indekslenir.
+- `dynamic: true`: listede olmayan alanlar ilk görüldükleri değere göre otomatik eklenir.
+
+<details>
+<summary><strong>Aynı işi betikle yapmak</strong></summary>
+
+`scripts/setup-elasticsearch-indices.sh` aynı template'i kurar, bugünün dört index'ini açar ve önceden açılmış index'lerin replica sayısını 0 yapar. Elasticsearch hazır değilse en çok 120 sn bekler:
+
+```bash
+bash scripts/setup-elasticsearch-indices.sh
+```
+
+</details>
+
+### 3. Fluent Bit'i başlatma
+
+Fluent Bit'in ayarı `deploy/logging/fluent-bit.conf` dosyasındadır. Her kayıt **INPUT → FILTER → OUTPUT** sırasıyla geçer; bloklar birbirine `Tag` ve `Match` ile bağlanır.
+
+**Pod loglarını okuyan INPUT:**
+
+```ini
+[INPUT]
+    Name             tail
+    Path             /var/log/novashop-kind/*/novashop_*/*/*.log
+    Read_from_Head   On
+    Tag              k8s.*
+    DB               /tmp/flb_k8s.db
+```
+
+- `tail`: dosyaya eklenen her satırı bir kayıt olarak okur; satır `log` alanına yazılır.
+- `Path`: iki worker'ın dizinlerinde yalnız `novashop_` ile başlayan, yani `novashop` namespace'indeki pod'ların dosyalarını seçer. kube-system gibi ilgisiz loglar alınmaz.
+- `Read_from_Head On`: pod'lar Fluent Bit'ten önce başladığı için dosyalar baştan okunur; kapalı olsaydı yalnız yeni satırlar gelirdi.
+- `Tag k8s.*`: kayda `k8s.` ile başlayan bir etiket verir; FILTER ve OUTPUT blokları bu etikete göre seçer.
+- `DB`: her dosyada nerede kalındığını tutar; Fluent Bit yeniden başlarsa aynı satırları tekrar göndermez.
+
+`/var/log/syslog` ve `/var/log/auth.log` için `ubuntu.syslog` ve `ubuntu.auth` etiketli iki `tail` INPUT daha vardır. Bunlarda `Read_from_Head` yoktur; yalnız Fluent Bit başladıktan sonra yazılan satırlar gelir.
+
+**Kayıtları düzelten FILTER'lar:**
+
+```ini
+[FILTER]
+    Name             modify
+    Match            k8s.*
+    Rename           log message
+
+[FILTER]
+    Name             record_modifier
+    Match            k8s.*
+    Record           log_source kubernetes_pod
+```
+
+- `modify`: `log` alanının adını `message` yapar. Bazı uygulamalar JSON loglarında `log` adlı bir nesne kullanır; aynı index'e `log` hem metin hem nesne olarak gelirse Elasticsearch belgeyi `can't merge a non object mapping [log]` hatasıyla reddeder.
+- `record_modifier`: kaynağı belirten `log_source` alanını ekler. Ubuntu kayıtları `ubuntu_system` değerini alır.
+
+**Elasticsearch'e yazan OUTPUT:**
+
+```ini
+[OUTPUT]
+    Name             es
+    Match            k8s.*
+    Host             elasticsearch
+    Port             9200
+    Logstash_Format  On
+    Logstash_Prefix  novashop-k8s
+```
+
+- `Host elasticsearch`: aynı compose ağındaki Elasticsearch servisinin adıdır.
+- `Logstash_Format On`: her güne ayrı index açar (`novashop-k8s-YYYY.MM.DD`) ve kayda okuma zamanını `@timestamp` olarak ekler. Eski günler index'iyle birlikte silinerek temizlenir.
+
+Dosyadaki `forward` INPUT'u (port `24224`) Docker'ın `fluentd` logging driver'ıyla log gönderen container'lar içindir. Bu labda öyle bir container çalışmaz; `novashop-docker-*` index'ini simülatör doldurur.
+
+Fluent Bit'i başlatın:
+
+```bash
+docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml up -d fluent-bit
+```
+
+Logunda hata olmadığını ve hangi dosyaları okuduğunu kontrol edin. Okumaya başladığı her dosya için bir `inotify_fs_add` satırı görünür: `syslog`, `auth.log` ve 5 pod'un log dosyası, toplam 7 satır. `error` içeren satır olmamalıdır:
+
+```bash
+docker logs novashop-fluent-bit 2>&1 | grep -Ei 'error|inotify_fs_add'
+```
+
+```text
+[2026/11/20 05:18:11] [ info] [input:tail:tail.2] inotify_fs_add(): inode=32880 watch_fd=1 name=/var/log/syslog
+[2026/11/20 05:18:11] [ info] [input:tail:tail.3] inotify_fs_add(): inode=32894 watch_fd=1 name=/var/log/auth.log
+[2026/11/20 05:18:11] [ info] [input:tail:tail.1] inotify_fs_add(): inode=2448311 watch_fd=1 name=/var/log/novashop-kind/worker1/novashop_novashop-cart-755bf4c8...
+...
+```
+
+Fluent Bit'in açtığı index'leri listeleyin. `novashop-k8s-<bugün>` `green` olmalı ve belge sayısı 0'dan büyük olmalıdır; `novashop-ubuntu-<bugün>` syslog'a yeni satır yazıldıkça birkaç saniye içinde gelir:
+
+```bash
+sleep 10; curl -s 'http://localhost:9200/_cat/indices/novashop-*?v&h=health,index,docs.count&s=index'
+```
+
+Gerçek bir pod logunu görün:
+
+```bash
+curl -s 'http://localhost:9200/novashop-k8s-*/_search?size=1&filter_path=hits.hits._source' | jq .
+```
+
+- `message`: kubelet'in yazdığı satırın tamamıdır: önce zaman, sonra `stdout`/`stderr`, `F`, ardından uygulamanın yazdığı metin.
+- `log_source: kubernetes_pod`: FILTER'ın eklediği alandır.
+- `@timestamp`: Fluent Bit'in satırı okuduğu zamandır.
+
+### 4. Trafik ve simüle log üretme
+
+Simülatör iki iş yapar:
+
+- UI'ya (`http://localhost:30080`) HTTP isteği gönderir; pod'lar bu istekleri loglar, Fluent Bit bu gerçek satırları toplar.
+- Her istek için dört index'e `trace_id`, `service`, `level` gibi alanları dolu, `simulated: true` işaretli olaylar yazar.
+
+İzler OTel adresine gönderilir; LAB-10 yığını kapalıysa çıktıda `0/N dağıtık iz` yazar, bu lab için sorun değildir:
+
+```bash
+python3 scripts/simulate-traffic.py --burst 40 --log-multiplier 2 --ui-url http://localhost:30080 --es-url http://localhost:9200 --otel-url http://localhost:4466/v1/traces
+```
+
+Fluent Bit'in mapping hatası almadığını kontrol edin:
+
+```bash
+docker logs --since 5m novashop-fluent-bit 2>&1 | grep -Ei 'mapping.*conflict|cannot.*merge' || echo "Mapping conflict yok."
+```
+
+`novashop-k8s-*` içinde simüle ve gerçek kayıtları ayrı ayrı sayın; ikisi de 0'dan büyük olmalıdır:
+
+```bash
+curl -s 'http://localhost:9200/novashop-k8s-*/_count?q=simulated:true' | jq .count
+curl -s 'http://localhost:9200/novashop-k8s-*/_count?q=NOT%20simulated:true' | jq .count
+```
+
+İndeksleri ve belge sayılarını listeleyin; bugünün tarihiyle dört `novashop-*` index'i `green` olmalıdır:
+
+```bash
+curl -s 'http://localhost:9200/_cat/indices/novashop-*?v&h=health,index,docs.count&s=index'
+```
+
+<details>
+<summary><strong><code>can't merge a non object mapping [log]</code> hatası görülürse</strong></summary>
+
+Aynı index'te `log` alanı hem metin hem nesne olarak yazılmıştır. Fluent Bit'i güncel yapılandırmayla yeniden başlatın:
+
+```bash
+docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml restart fluent-bit
+```
+
+Yalnızca bugünün NovaShop index'lerini silip temiz şemayla yeniden oluşturun (geçmiş günlere dokunmaz):
+
+```bash
+bash scripts/setup-elasticsearch-indices.sh localhost:9200 --reset-today
+```
+
+</details>
+
+### 5. Elasticsearch API: belge ekleme, arama, mapping
+
+Kibana **Dev Tools**'ta çalışın. `novashop-demo` index'ine bir hata kaydı ekleyin; index yoksa otomatik açılır. `refresh=true` belgeyi hemen aranabilir yapar; yanıtta `"result": "created"` görünür:
+
+```http
+POST novashop-demo/_doc?refresh=true
+{
+  "@timestamp": "2026-01-01T12:00:00Z",
+  "service": "novashop-checkout",
+  "level": "ERROR",
+  "http_status": 504,
+  "trace_id": "c1d2e3f4a5b67890",
+  "message": "Payment gateway timeout after 5000ms"
+}
+```
+
+Kaydı arayın; `hits.total.value` 1 olur:
+
+```http
+GET novashop-demo/_search?q=level:ERROR
+```
+
+Elasticsearch'ün oluşturduğu mapping'e bakın:
+
 ```http
 GET novashop-demo/_mapping
 ```
 
-> **Önemli Kavram: `keyword` vs `text`:**
-> - **`keyword`:** Tam eşleşme (exact match), filtreleme ve agregasyon (gruplama) için kullanılır. Örneğin `service.keyword: "novashop-checkout"` veya `level.keyword: "ERROR"`.
-> - **`text`:** Doğal dil arama motoru (full-text search) ve Inverted Index (ters dizin) için kullanılır. Kelime kelime ayrıştırılır (`message: *timeout*`).
+`novashop-demo` adı template desenlerine uymaz; alan türlerini Elasticsearch ilk değerden tahmin eder. Metin alanları (`service`, `level`) `text` olur ve altında `service.keyword` gibi bir `keyword` alanı açılır. Template'li `novashop-*` index'lerinde ise `service` doğrudan `keyword`'dür. Karşılaştırmak için:
 
----
+```http
+GET novashop-k8s-*/_mapping/field/service
+```
 
-### ADIM 4: Hazır E-Ticaret Örnek Veri Seti (Sample Data)
+### 6. Kibana örnek veri seti
 
-Kibana'nın zengin hazır analiz yeteneklerini görmek için örnek veri setini yükleyin.
+Kibana'nın hazır örnek verisi, kendi panonuzu kurmadan önce hazır bir panoyu incelemenizi sağlar.
 
-#### 4.1. Terminalden Tek Komutla (CLI)
+Kibana ana sayfası > **Add sample data** > **Sample eCommerce orders** > **Add data**; ardından **View data** ile `[eCommerce] Revenue Dashboard` açılır.
+
+<details>
+<summary><strong>Aynı işi betikle yapmak</strong></summary>
+
+Betik eCommerce ve Web Logs örnek setlerini Kibana API'si ile yükler:
+
 ```bash
 bash scripts/load-kibana-sample-data.sh
 ```
-*Bu komut; 4.600+ sipariş, kategori kırılımları ve hazır gelir panosunu saniyeler içinde Elasticsearch'e aktarır.*
 
-#### 4.2. Kibana Arayüzünden (UI)
-1. Kibana ana sayfasına (`http://<SUNUCU_IP>:5601`) gidin.
-2. Sayfa altındaki **"Add sample data"** butonuna tıklayın.
-3. **Sample eCommerce orders** kartında **"Add data"** butonuna basın.
-4. Yükleme bitince **"View data"** ile hazır `[eCommerce] Revenue Dashboard` panosunu açın.
+</details>
 
----
+### 7. Data view tanımlama
 
-### ADIM 5: Kibana Data Views (Index Patterns) Yapılandırması
+Data view, Kibana'ya hangi index'lerin okunacağını ve zaman alanını söyler; Discover ve panolar data view üzerinden çalışır.
 
-Elasticsearch indekslerindeki verileri Kibana Discover ve Dashboard üzerinde sorgulayabilmek için Data View tanımlanmalıdır.
+1. **Management > Stack Management > Kibana > Data Views**'a tıklayın.
+2. **Create data view**: **Name** `NovaShop — Tüm Loglar`, **Index pattern** `novashop-*`, **Timestamp field** `@timestamp`.
+3. **Save data view to Kibana**.
 
-#### 5.1. Terminalden Otomatik Oluşturma (CLI)
-
-Tüm veri görünümlerini tek seferde tanımlayın:
+Adım 9'daki hazır pano `novashop-all` kimlikli data view'ı kullanır. Betik onu ve kaynak bazlı dört data view'ı (`novashop-docker-*`, `novashop-k8s-*`, `novashop-jenkins-*`, `novashop-ubuntu-*`) kurar:
 
 ```bash
 bash scripts/setup-kibana-dataviews.sh
 ```
 
-Bu betik şu Data View tanımlarını API üzerinden kaydeder:
-- `novashop-*` (Tüm K8s, Docker, Jenkins ve Ubuntu loglarını kapsayan çatı görünüm - ID: `novashop-all`)
-- `novashop-docker-*` (Docker konteynerleri ve mikroservisler)
-- `novashop-k8s-*` (Kubernetes podları)
-- `novashop-jenkins-*` (Jenkins CI/CD boru hattı logları)
-- `novashop-ubuntu-*` (Ubuntu sistem logları)
+### 8. Discover ve KQL
 
-#### 5.2. Kibana Arayüzünden Manuel Oluşturma (UI)
+**Analytics > Discover**'ı açın, sol üstten `NovaShop — Tüm Loglar` data view'ını seçin, zaman aralığını **Last 1 hour** yapın. Arama çubuğuna yazılacak örnek KQL sorguları:
 
-1. Sol menüden **Management ➔ Stack Management** sayfasına gidin.
-2. **Kibana ➔ Data Views** seçeneğine tıklayın.
-3. Sağ üstteki **Create data view** butonuna basın:
-   - **Name:** `NovaShop — Tüm Sistem Logları`
-   - **Index pattern:** `novashop-*`
-   - **Timestamp field:** `@timestamp`
-4. **Save data view to Kibana** butonuna basarak kaydedin.
+| Amaç | KQL |
+|---|---|
+| Fluent Bit'in topladığı gerçek pod logları | `log_source: "kubernetes_pod" and not simulated: true` |
+| Gerçek Ubuntu sistem logları | `log_source: "ubuntu_system" and not simulated: true` |
+| Yalnızca hatalar (simülasyon) | `level: "ERROR"` |
+| Tek servisin hataları | `service: "novashop-checkout" and level: "ERROR"` |
+| HTTP 5xx | `http_status >= 500` |
+| Jenkins (simülasyon) hataları | `log_source: "jenkins_cicd" and level: "ERROR"` |
 
----
+#### 8.1 Trace-ID korelasyonu
 
-### ADIM 6: Kibana Discover ve KQL ile Arama & Trace-ID Korelasyonu
+Simülatörün ürettiği loglarda bir isteğin geçtiği tüm servisler aynı `trace_id`'yi taşır. En son üretilen `trace_id`'yi bulun:
 
-Kibana sol menüsünden **Analytics ➔ Discover** ekranına gidin. Sol üstteki açılır menüden `novashop-*` görünümünü seçin.
-
-#### 6.1. Pratik KQL (Kibana Query Language) Sözdizimi
-
-| Arama Amacı | KQL Sorgu İfadesi |
-| :--- | :--- |
-| **Yalnızca Hatalar:** | `level: "ERROR"` |
-| **Spesifik Mikroservis Hatası:** | `service: "novashop-checkout" and level: "ERROR"` |
-| **HTTP 5xx Hataları:** | `http_status >= 500` |
-| **Kubernetes Pod Logları:** | `log_source: "kubernetes_pod"` |
-| **Ubuntu Sistem Logları:** | `log_source: "ubuntu_system"` |
-| **Jenkins CI/CD Logları:** | `log_source: "jenkins_cicd"` |
-| **Jenkins Başarısız Aşama:** | `service: "jenkins" and level: "ERROR"` |
-| **Dağıtık Trace-ID Takibi:** | `trace_id: "c1d2e3f4a5b67890"` |
-
-#### 6.2. Jenkins CI/CD Günlüklerini İnceleme
-
-KQL arama çubuğuna şunu yazın:
-```kql
-log_source: "jenkins_cicd"
-```
-Listelenen satırlarda Jenkins boru hattı aşamalarını (`Checkout`, `Unit-Tests`, `SonarQube`, `Trivy-Scan`, `Docker-Push`, `GitOps-Deploy`) ve derleme numaralarını (`Build #42`) görebilirsiniz.
-
-SonarQube veya Trivy güvenlik kapısı hatalarını görmek için:
-```kql
-log_source: "jenkins_cicd" and level: "ERROR"
+```bash
+curl -s 'http://localhost:9200/novashop-*/_search?size=1&sort=@timestamp:desc&q=_exists_:trace_id' | jq -r '.hits.hits[0]._source.trace_id'
 ```
 
-#### 6.3. Dağıtık Trace-ID Korelasyon Deneyi
+Çıkan değeri Discover'da arayın (`<TRACE_ID>` yerine yapıştırın); aynı isteğe ait satırlar kronolojik sırayla listelenir:
 
-1. KQL filtre çubuğuna bir `trace_id` yapıştırın:
-   ```kql
-   trace_id: "a1b2c3d4e5f60718"
-   ```
-2. Çıkan sonuçlarda `novashop-ui`, `novashop-catalog`, `novashop-cart`, `novashop-orders` ve `novashop-checkout` servislerinin bu istek boyunca ürettiği tüm satırlar kronolojik sırayla dizilir.
-3. Böylece kullanıcının tıkladığı andan itibaren isteğin hangi mikroservisten geçtiği ve nerede hata aldığı tek ekranda kanıtlanır.
+```kql
+trace_id: "<TRACE_ID>"
+```
 
----
+Aynı sorgu terminalden:
 
-### ADIM 7: Kibana Dashboard Tasarımı (CLI İçe Aktarma & Lens ile Manuel Çizim)
+```bash
+TRACE_ID=$(curl -s 'http://localhost:9200/novashop-*/_search?size=1&sort=@timestamp:desc&q=_exists_:trace_id' | jq -r '.hits.hits[0]._source.trace_id')
+curl -s "http://localhost:9200/novashop-*/_search?size=20&sort=@timestamp:asc&q=trace_id:${TRACE_ID}" | jq -r '.hits.hits[]._source | "\(.["@timestamp"]) \(.service) \(.level) \(.message)"'
+```
 
-#### 7.1. Terminalden Otomatik İçe Aktarma (CLI)
+### 9. Kibana panoları
 
-Hazırladığımız eksiksiz merkezi loglama panosunu tek komutla yükleyin:
+#### 9.1 Lens ile sıfırdan pano
+
+1. **Analytics > Dashboards > Create dashboard > Create visualization**'a tıklayın; veri kaynağı `NovaShop — Tüm Loglar`.
+2. **Panel 1 (Metric):** sağdaki listeden **Records**'u ortaya sürükleyin. **Save and return**.
+3. **Panel 2 (Donut):** `service` alanını ortaya sürükleyin, grafik tipi **Donut**. **Save and return**.
+4. **Panel 3 (Hata trendi):** arama çubuğuna `level: "ERROR"`; yatay eksen `@timestamp`, dikey eksen **Records**, tip **Bar**. **Save and return**.
+5. **Panel 4 (Jenkins aşamaları, simülasyon):** arama çubuğuna `log_source: "jenkins_cicd"`; yatay eksen `stage.keyword`, dikey eksen **Records**. **Save and return**.
+6. Sağ üstte **Save**: `NovaShop — Canlı Operasyon Panosu`.
+
+Log tabanlı başarı oranı (SLI) için yeni bir **Metric** panelinde **Formula** alanına yazın; hatasız log satırlarının yüzdesini verir:
+
+```text
+(count() - count(kql='level: "ERROR"')) / count() * 100
+```
+
+#### 9.2 Hazır panoyu içe aktarma
+
+Merkezi loglama panosunun betik kopyasını Saved Objects API ile yükleyin:
 
 ```bash
 bash scripts/import-kibana-dashboard.sh
 ```
 
-**Panoları Canlı Loglarla Besleme:**
-```bash
-bash scripts/simulate-traffic.sh --burst 30
-```
-*Bu komut; 5 mikroservis, Kubernetes podları ve Jenkins CI/CD boru hattı için gerçekçi loglar üretip Elasticsearch'e yazar.*
-
-**Panoya Doğrudan Erişim:**
-Tarayıcınızda açın:
-`http://<SUNUCU_IP>:5601/app/dashboards#/view/novashop-central-logging`
-
-#### 7.2. Kibana Lens ile Sıfırdan Manuel Panel Tasarlama (UI)
-
-Kendi panonuzu sıfırdan oluşturmak için:
-
-1. Sol menüden **Analytics ➔ Dashboard** sayfasına gidin.
-2. **Create dashboard** butonuna tıklayın.
-3. **Create visualization** butonuna basarak **Kibana Lens** editörünü açın.
-
-##### Panel 1: Toplam Log Sayacı (Metric)
-- Sol üstteki veri kaynağının `novashop-*` olduğundan emin olun.
-- Sağdaki alan listesinden **Records** alanını orta alana sürükleyip bırakın.
-- Grafik tipi otomatik olarak büyük bir sayısal sayaç (**Metric**) olacaktır.
-- Sağ üstteki **Save and return** butonuna basın.
-
-##### Panel 2: Mikroservis Log Hacmi Dağılımı (Donut Chart)
-- Tekrar **Create visualization** butonuna tıklayın.
-- Sağdaki alan listesinden `service.keyword` alanını orta alana sürükleyin.
-- Grafik tipini üst bardan **Donut** (veya Pie) seçin.
-- Beş mikroservisin (`ui`, `catalog`, `cart`, `orders`, `checkout`) ve `jenkins` servisinin pasta dilimleri halinde log oranları görünecektir.
-- **Save and return** butonuna basın.
-
-##### Panel 3: Zamana Göre Hata Trendi (Date Histogram)
-- **Create visualization** butonuna tıklayın.
-- Üst filtre çubuğuna `level: "ERROR"` yazın.
-- Yatay eksene `@timestamp`, dikey eksene **Records** ekleyin (Bar veya Line Chart).
-- Zamana göre sistemdeki hataların tepe yaptığı anlar görselleşir.
-- **Save and return** butonuna basın.
-
-##### Panel 4: Jenkins CI/CD Aşama Dağılımı (Bar Chart)
-- **Create visualization** butonuna tıklayın.
-- Filtreye `log_source: "jenkins_cicd"` yazın.
-- Yatay eksene `stage.keyword`, dikey eksene **Records** ekleyin.
-- Jenkins boru hattı aşamalarının log sayıları sütun grafik olarak listelenir.
-- **Save and return** butonuna basın.
-
-4. Sağ üstteki **Save** butonuna basarak panonuza `"NovaShop — Canlı Operasyon Panosu"` adını verip kaydedin.
-
----
-
-### ADIM 8: Kibana Alerting (Alarm ve Eşik Uyarı Kuralları Tanımlama)
-
-Kritik hata eşikleri aşıldığında operasyon ekibini haberdar edecek bir alarm kuralı tanımlayalım.
-
-#### 8.1. Web Arayüzünden Kural Tanımlama (UI)
-1. Kibana sol menüsünden **Management ➔ Stack Management** sayfasına gidin.
-2. **Alerts and Insights ➔ Rules** sekmesine tıklayın.
-3. Sağ üstteki **Create rule** butonuna basın:
-   - **Name:** `Kritik Mikroservis Hata Alarmı`
-   - **Check every:** `1m` (Her 1 dakikada kontrol et)
-   - **Notify:** `On check`
-4. **Rule type** olarak **Index threshold** seçin:
-   - **Define query:**
-     - **Index:** `novashop-*`
-     - **WHEN:** `count()`
-     - **OVER:** `all documents`
-     - **WHERE:** `level: "ERROR"`
-     - **IS ABOVE:** `5`
-     - **FOR THE LAST:** `5 minutes`
-5. **Save** butonuna basarak kuralı etkinleştirin.
-
-#### 8.2. Alarmı Tetikleme Testi (CLI)
-
-Kasıtlı olarak yoğun hata patlaması göndererek kuralı tetikleyin:
+Panoyu canlı veriyle beslemek için daha fazla log üretin:
 
 ```bash
-bash scripts/simulate-traffic.sh --error-burst --burst 25
+bash scripts/simulate-traffic.sh --burst 250 --log-multiplier 4 --ui-url http://localhost:30080
 ```
 
-Kibana **Rules** sayfasında kuralın durumunun `Active (Firing)` durumuna geçtiğini ve üretilen uyarı geçmişini gözlemleyin.
+Pano adresini yazdırın:
 
----
-
-### ADIM 9: SRE SLO & SLI Hesaplama Uygulamaları
-
-#### 9.1. Grafana Üzerinde PromQL ile SLI & SLO Formülleri
-
-Grafana'da bir **Stat** veya **Gauge** paneli ekleyerek şu formüller girilir:
-
-1. **Kullanılabilirlik SLI (Availability %):**
-   ```promql
-   (sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) 
-   / 
-   sum(rate(http_server_requests_seconds_count[30d]))) * 100
-   ```
-   *Eşik değerleri: Yeşil 99.9, Sarı 99.5, Kırmızı 99.0.*
-
-2. **Gecikme (Latency) SLI (%95 İstek < 200ms):**
-   ```promql
-   (sum(rate(http_server_requests_seconds_bucket{le="0.2"}[30d])) 
-   / 
-   sum(rate(http_server_requests_seconds_count[30d]))) * 100
-   ```
-
-3. **Kalan Hata Bütçesi (Remaining Error Budget %):**
-   ```promql
-   100 - ((100 - (sum(rate(http_server_requests_seconds_count{status!~"5.."}[30d])) / sum(rate(http_server_requests_seconds_count[30d])) * 100)) / 0.1 * 100)
-   ```
-
-#### 9.2. Kibana Lens Üzerinde Log Tabanlı SLI Hesaplama
-
-Kibana Lens editöründe **Formula** alanına şu ifade yazılır:
-
-```text
-(count() - count(kql='level: "ERROR"')) / count() * 100
+```bash
+echo "https://$(hostname)-kibana.devopsatolyesi.com/app/dashboards#/view/novashop-central-logging"
 ```
-Bu formül, sisteme gelen toplam log satırı içerisindeki hatasız log oranını yüzdesel olarak hesaplar.
 
----
+İndeks, kaynak, servis, seviye ve son hataları özetleyen Markdown raporu üretin (dosya yolu çıktıda yazar):
 
-### Doğrulama ve Temizlik
+```bash
+python3 scripts/generate-lab11-report.py
+```
 
-#### Otomatik Doğrulama Betiği
+### 10. Otomatik doğrulama
+
+Elasticsearch, index'ler ve yapılandırmayı kontrol eden betiği çalıştırın:
+
 ```bash
 bash scripts/verify/verify-lab-11.sh localhost:9200
 ```
-*Tüm laboratuvar paketini doğrulamak için:*
-```bash
-bash scripts/verify/verify-all-labs.sh
-```
 
-#### Temizlik ve Kaynakları Kapatma
-Laboratuvar tamamlandığında merkezi loglama yığınını kapatmak için:
+*Beklenen:* son satırda `=== [LAB-11] Merkezi Günlükleme Doğrulama Tamamlandı ===`.
+
+## Temizlik
+
+ELK container'larını ve Elasticsearch verisini (volume) silin:
+
 ```bash
 docker compose -p novashop-logging -f deploy/logging/docker-compose.logging.yml down -v
+```
+
+Ön Koşullar'da kurulan `novashop-cluster` Kind cluster'ını silin (başka cluster'lara dokunmaz):
+
+```bash
+kind delete cluster --name novashop-cluster
+```
+
+Kind worker'larının host'a yazdığı pod log dizinini silin:
+
+```bash
+sudo rm -rf /var/log/novashop-kind
+```
+
+Sunucuda `k8s-labs` cluster'ı varsa `kubectl`'i yeniden ona yönlendirin (kurulum betiği varsayılan context'i değiştirmişti):
+
+```bash
+kind get clusters | grep -qx k8s-labs && kubectl config use-context kind-k8s-labs || echo "k8s-labs yok"
 ```

@@ -8,8 +8,8 @@ Bu laboratuvar, NovaShop e-ticaret uygulamasının 2-katmanlı temel altyapısı
 
 Kurulan altyapı bileşenleri:
 - **VPC (10.1.0.0/16):** Konsol ortamından (`10.0.0.0/16`) izole edilmiş bağımsız sanal ağ.
-- **Public Subnet (10.1.1.0/24):** İnternet Gateway (IGW) bağlantılı EC2 Web Sunucusu (`t3.medium`, Nginx).
-- **Private Subnets (10.1.10.0/24 & 10.1.11.0/24):** Dış dünyaya tamamen kapalı Single-AZ RDS MySQL (`db.t3.small`) ve DB Subnet Group.
+- **Public Subnet (10.1.1.0/24):** İnternet Gateway (IGW) bağlantılı EC2 Web Sunucusu (`t3.micro`, Nginx).
+- **Private Subnets (10.1.10.0/24 & 10.1.11.0/24):** Dış dünyaya tamamen kapalı Single-AZ RDS MySQL (`db.t3.micro`) ve DB Subnet Group.
 - **Güvenlik Grupları (Security Groups):** Dışarıdan sadece HTTP (80) ve SSH (22) erişimi; RDS veritabanına sadece EC2 Web katmanından erişim.
 
 ![NovaShop AWS Mimarisi](../images/lab-02-architecture.jpg)
@@ -35,7 +35,7 @@ labs/LAB-02/
         ├── vpc/                   # VPC, Subnetler, IGW ve Route Table
         ├── security/              # Web ve DB Security Groupları
         ├── ec2/                   # Nginx + Türkçe UTF-8 web katmanı
-        └── rds/                   # MySQL 8.0 RDS instance ve Subnet Group
+        └── rds/                   # MySQL 8.4 RDS instance ve Subnet Group
 ```
 
 ---

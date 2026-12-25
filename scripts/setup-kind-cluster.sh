@@ -17,10 +17,6 @@ for tool in kind kubectl helm; do
     fi
 done
 
-# 2. Host Log Dizinlerini Hazırla (LAB-11 Fluent Bit entegrasyonu için)
-mkdir -p /var/log/containers /var/log/pods 2>/dev/null || sudo mkdir -p /var/log/containers /var/log/pods 2>/dev/null || true
-chmod 777 /var/log/containers /var/log/pods 2>/dev/null || sudo chmod 777 /var/log/containers /var/log/pods 2>/dev/null || true
-
 # 3. Mevcut Küme Varsa Kontrol Et veya Yenisini Oluştur
 if kind get clusters | grep -q "^${CLUSTER_NAME}$"; then
     echo "ℹ️ '${CLUSTER_NAME}' isimli küme zaten mevcut."

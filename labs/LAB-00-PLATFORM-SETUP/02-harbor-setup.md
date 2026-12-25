@@ -20,20 +20,17 @@ Bu rehber, sunucunuzda `/opt/harbor` veya Harbor bileşenleri **hiç bulunmasa b
 
 ## Ön Koşul: Docker ve Docker Compose Kontrolü
 
-Sıfır bir Ubuntu makinesinde Docker Engine ve Docker Compose v2 eklentisinin kurulu olduğundan emin olun:
+Docker ve Compose kurulu olmalıdır:
 
-```bash
-# Docker ve Compose kurulu değilse:
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl docker.io docker-compose-plugin
-sudo usermod -aG docker $USER
-```
-
-Kurulumu doğrulayın:
 ```bash
 docker --version
+```
+
+```bash
 docker compose version
 ```
+
+Komutlar bulunamazsa [README](README.md) içindeki Adım 0.2'yi uygulayın. Docker CE kurulu bir makineye `docker.io` paketini kurmayın; apt Docker CE'yi kaldırır.
 
 ---
 

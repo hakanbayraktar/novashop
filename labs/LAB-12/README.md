@@ -2,22 +2,22 @@
 
 | Seviye | Profil / Araçlar | Açık Portlar |
 |---|---|---|
-| Orta - İleri | HashiCorp Terraform, AWS EC2, RDS MySQL, Cloud-Init | 22 (SSH), 80 (HTTP), 3306 (MySQL Private) |
+| Orta - İleri | HashiCorp Terraform, AWS EC2, RDS MySQL, Cloud-Init | 80 (HTTP), 3306 (MySQL Private), 22 (yalnız `ssh_cidr` verilirse) |
 
 ---
 
 ### Amaç
 
-AWS üzerindeki 3-katmanlı NovaShop altyapısını (VPC, Subnetler, Security Groups, EC2 ve RDS); HashiCorp Terraform ile modüler kod (Infrastructure as Code - IaC) olarak tanımlamak, cloud-init ile otomatik sunucu yapılandırması sağlamak, plan/apply/idempotency (özdeşlik) doğrulaması yapmak ve kontrollü `terraform destroy` ile kaynak temizliğini kanıtlamak.
+AWS üzerindeki 3-katmanlı NovaShop altyapısını (VPC, Subnetler, Security Groups, EC2 ve RDS); HashiCorp Terraform ile modüler kod (Infrastructure as Code - IaC) olarak tanımlamak, cloud-init ile Nginx kurulumunu otomatikleştirmek, plan/apply/idempotency (özdeşlik) doğrulaması yapmak ve kontrollü `terraform destroy` ile kaynak temizliğini kanıtlamak.
 
 ---
 
 ### Kazanımlar
 
 - Altyapıyı Kod Olarak (IaC) yönetmenin prensiplerini ve sürüm kontrolünün avantajlarını kavramak.
-- Modüler Terraform dizin yapısı (`vpc`, `security_groups`, `compute`, `database`) tasarlamak.
+- Kaynakları konu bazlı `.tf` dosyalarına (`vpc`, `security-groups`, `ec2`, `rds`) ayırmak.
 - `terraform init`, `terraform plan`, `terraform apply` ve `terraform destroy` komut yaşam döngüsünü uygulamak.
-- `cloud-init` / `user_data` şablonları ile EC2 başlatılırken Docker ve Nginx kurulumunu tam otomatik gerçekleştirmek.
+- `cloud-init` / `user_data` şablonları ile EC2 başlatılırken Nginx kurulumunu tam otomatik gerçekleştirmek.
 - Idempotency (özdeşlik) ilkesini test ederek, ikinci bir `terraform apply` koşumunda altyapıda hiçbir gereksiz değişiklik olmadığını (`0 to add, 0 to change, 0 to destroy`) doğrulamak.
 
 ---
@@ -42,8 +42,8 @@ graph TD
     subgraph AWS Cloud us-east-1
         TF -->|Oluşturur| VPC[VPC: 10.0.0.0/16<br/>Public & Private Subnetler]
         TF -->|Oluşturur| SG[Security Groups: Web & RDS]
-        TF -->|Oluşturur + Cloud-Init| EC2[EC2 Ubuntu 22.04<br/>Otomatik Docker & Nginx]
-        TF -->|Oluşturur| RDS[RDS MySQL 8.0 Single-AZ<br/>Private Subnet Group]
+        TF -->|Oluşturur + Cloud-Init| EC2[EC2 Ubuntu 26.04<br/>Otomatik Nginx]
+        TF -->|Oluşturur| RDS[RDS MySQL 8.4 Single-AZ<br/>Private Subnet Group]
     end
 
     EC2 -->|Otomatik Bağlantı| RDS
@@ -56,7 +56,7 @@ graph TD
 | Placeholder | Anlamı | Örnek Biçim |
 |---|---|---|
 | `<AWS_REGION>` | AWS çalışma bölgesi | `us-east-1` |
-| `<PROJECT_NAME>` | Terraform proje ön eki | `novashop-iac` |
+| `<SIZIN_IP>` | SSH açmak isterseniz kendi IP adresiniz | `203.0.113.10` |
 
 ---
 
@@ -64,25 +64,27 @@ graph TD
 
 #### 1. Terraform Kod Yapısını İnceleme
 
-Terraform kodları modüler ve okunabilir şekilde organize edilmiştir:
+Terraform kodları `terraform/` dizininde konu bazlı dosyalara ayrılmıştır:
 
 ```text
 terraform/
-├── main.tf           # Sağlayıcı (Provider) ve modül çağrıları
-├── variables.tf      # Girdi değişkenleri ve açıklamaları
-├── outputs.tf        # Çıktı değerleri (EC2 Public IP, RDS Endpoint)
-├── terraform.tfvars  # Ortama özel değişken değerleri (Git'e atılmaz)
-└── modules/
-    ├── vpc/          # Ağ katmanı
-    ├── security/     # Güvenlik grupları
-    ├── compute/      # EC2 ve user_data (cloud-init)
-    └── database/     # RDS MySQL
+├── versions.tf         # Terraform ve AWS provider sürümü, ortak etiketler
+├── variables.tf        # Girdi değişkenleri ve açıklamaları
+├── vpc.tf              # VPC, subnet'ler, Internet Gateway, route table
+├── security-groups.tf  # Web ve RDS güvenlik grupları
+├── ec2.tf              # EC2 ve user_data (cloud-init)
+├── rds.tf              # RDS MySQL 8.4
+├── ecs.tf              # ECS Fargate ve ALB (LAB-14)
+└── outputs.tf          # Çıktı değerleri
 ```
 
-**Örnek Provider ve Modül Tanımı (`main.tf`):**
+`ecs.tf` aynı dizinde durduğu için hedef belirtmeden çalıştırılan `apply`, LAB-14'ün ECS ve ALB kaynaklarını da açar. Bu labda `-target` ile yalnız ağ, EC2 ve RDS kurulur.
+
+**Provider Tanımı (`versions.tf`):**
 ```hcl
 terraform {
   required_version = ">= 1.5.0"
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -97,7 +99,7 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = "NovaShop"
-      Environment = "Production"
+      Environment = var.environment
       ManagedBy   = "Terraform"
     }
   }
@@ -106,35 +108,36 @@ provider "aws" {
 
 ---
 
-#### 2. Cloud-Init ile Otomatik EC2 Başlatma Betiği (`user_data.sh`)
+#### 2. Cloud-Init ile Otomatik EC2 Başlatma Betiği (`ec2.tf`)
 
-Sunucu ayağa kalktığında Docker ve Nginx'i insan müdahalesi olmadan otomatik kuran cloud-init şablonu:
+Sunucu açılırken Nginx'i insan müdahalesi olmadan kuran `user_data` betiği:
 
 ```bash
 #!/bin/bash
 set -e
-
 apt-get update -y
-apt-get install -y docker.io nginx curl
+apt-get install -y nginx curl ca-certificates gnupg
 
-systemctl enable --now docker
-systemctl enable --now nginx
-
-# Nginx 200 Sağlık Kontrolü Sayfasını Oluştur
-cat << 'EOF' > /etc/nginx/conf.d/healthz.conf
+# Nginx Sağlık ve Statik Karşılama Sayfası
+cat << 'CONF' > /etc/nginx/conf.d/novashop.conf
 server {
     listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    charset utf-8;
+
     location = /healthz {
+        access_log off;
         default_type application/json;
-        return 200 '{"status":"UP","provisioner":"terraform-cloud-init"}\n';
+        return 200 '{"status":"UP","layer":"web","provisioner":"terraform"}\n';
     }
+
     location / {
         default_type text/html;
-        return 200 '<h1>NovaShop Terraform Altyapisi Aktif</h1>';
+        return 200 '<!DOCTYPE html><html><head><title>NovaShop DevOps Store</title></head><body><h1>NovaShop DevOps Store</h1><p>Altyapı Terraform ile otomatik kuruldu.</p></body></html>\n';
     }
 }
-EOF
-
+CONF
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl restart nginx
 ```
@@ -146,7 +149,7 @@ nginx -t && systemctl restart nginx
 Sağlayıcı (AWS Provider) eklentilerini indirin:
 
 ```bash
-cd terraform
+cd ~/novashop/terraform
 terraform init
 ```
 *Beklenen çıktı:* `Terraform has been successfully initialized!`
@@ -158,9 +161,9 @@ terraform init
 Terraform'un hangi kaynakları oluşturacağını planlayın:
 
 ```bash
-terraform plan -out=tfplan
+terraform plan -out=tfplan -target=aws_instance.web -target=aws_db_instance.catalog -target=aws_route_table_association.public
 ```
-*Beklenen çıktı:* `Plan: 8 to add, 0 to change, 0 to destroy.`
+*Beklenen çıktı:* `Plan: 14 to add, 0 to change, 0 to destroy.` (`-target` kullanıldığı için Terraform bir uyarı da yazar.)
 
 ---
 
@@ -174,11 +177,11 @@ terraform apply tfplan
 *Açıklama:* VPC, Subnet'ler, Güvenlik Grupları, EC2 ve RDS MySQL yaklaşık 6-8 dakika içinde tam otomatik olarak kurulur.  
 *Beklenen çıktı:*
 ```text
-Apply complete! Resources: 8 added, 0 changed, 0 destroyed.
+Apply complete! Resources: 14 added, 0 changed, 0 destroyed.
 
 Outputs:
 ec2_public_ip = "3.120.xx.xx"
-rds_endpoint  = "novashop-catalog-db.cxxxx.us-east-1.rds.amazonaws.com"
+rds_endpoint = "novashop-catalog-db.cxxxx.us-east-1.rds.amazonaws.com:3306"
 ```
 
 ---
@@ -188,7 +191,7 @@ rds_endpoint  = "novashop-catalog-db.cxxxx.us-east-1.rds.amazonaws.com"
 Terraform'un en önemli gücü özdeşliktir. Altyapıda hiçbir değişiklik yapmadan tekrar plan çalıştırıldığında sıfır değişiklik bildirmelidir:
 
 ```bash
-terraform plan
+terraform plan -target=aws_instance.web -target=aws_db_instance.catalog -target=aws_route_table_association.public
 ```
 *Beklenen çıktı:*
 ```text
@@ -208,7 +211,7 @@ curl -s http://${EC2_IP}/healthz
 ```
 *Beklenen çıktı:*
 ```json
-{"status":"UP","provisioner":"terraform-cloud-init"}
+{"status":"UP","layer":"web","provisioner":"terraform"}
 ```
 
 ---
@@ -218,13 +221,16 @@ curl -s http://${EC2_IP}/healthz
 Terraform sözdizimini, biçimlendirmesini ve secret sızıntı denetimini otomatik test betiği ile doğrulayın:
 
 ```bash
-bash scripts/verify/verify-lab-12.sh terraform/
+bash ~/novashop/scripts/verify/verify-lab-12.sh terraform
 ```
 *Beklenen çıktı:*
 ```text
 === [LAB-12] Terraform IaC Doğrulama Başlatılıyor ===
-✅ Terraform dizini bulundu: terraform/
-✅ Terraform dosyalarında düz metin parola bulunamadı.
+✅ Terraform dizini bulundu: /home/.../novashop/terraform
+1. terraform fmt biçimlendirme denetimi...
+2. terraform validate sözdizim denetimi...
+Success! The configuration is valid.
+✅ Terraform dosyalarında düz metin parola bulunamadı (Değişken veya Secrets Manager kullanılıyor).
 === [LAB-12] Terraform IaC Doğrulaması Başarılı! ===
 ```
 
@@ -259,7 +265,7 @@ Oluşturulan tüm AWS kaynaklarını tek bir komutla ve sıfır kalıntı bırak
 ```bash
 terraform destroy -auto-approve
 ```
-*Beklenen çıktı:* `Destroy complete! Resources: 8 destroyed.`
+*Beklenen çıktı:* `Destroy complete! Resources: 14 destroyed.`
 
 ---
 

@@ -27,9 +27,9 @@ AWS üzerinde izole bir VPC içerisinde; public subnet'teki EC2 üzerinde Docker
 
 - **Önceki Lablar:** [LAB-02](../LAB-02/README.md) ve [LAB-03](../LAB-03/README.md) tamamlanmış olmalıdır.
 - **Aktif AWS Kaynakları:**
-  - Çalışır durumda 1 adet VPC (10.0.0.0/16) ve Internet Gateway.
-  - Public Subnet içinde 1 adet EC2 Ubuntu 22.04 LTS sunucusu (`novashop-web-sg` grubunda).
-  - Private Subnet içinde 1 adet RDS MySQL veritabanı (`catalogdb` kurulu, `novashop-rds-sg` grubunda).
+  - LAB-02 Bölüm 1'de kurulan `novashop-console-vpc` (10.0.0.0/16) ve Internet Gateway.
+  - Public Subnet içinde `novashop-console-web` EC2 sunucusu (Ubuntu 26.04 LTS, en az `t3.small`, `novashop-console-web-sg` grubunda).
+  - Private Subnet içinde `novashop-console-db` RDS MySQL veritabanı (`catalogdb` kurulu, `novashop-console-rds-sg` grubunda).
 - **Yerel Ortam:** SSH anahtarı (`.pem`), AWS CLI (veya CloudShell).
 
 ---
@@ -51,7 +51,7 @@ graph TD
         end
 
         subgraph Private Subnet 10.0.10.0/24
-            Catalog -->|MySQL :3306 TLS Şifreli Sadece EC2 SG'den| RDS[(RDS MySQL 8.0<br/>catalogdb<br/>PubliclyAccessible: false)]
+            Catalog -->|MySQL :3306 Sadece EC2 SG'den| RDS[(RDS MySQL 8.4<br/>catalogdb<br/>PubliclyAccessible: false)]
         end
     end
 ```
@@ -81,11 +81,11 @@ KEY_PATH="~/.ssh/novashop-key.pem"
 WEB_SG_ID="sg-0123456789abcdef0"
 
 # --- RDS MySQL Parametreleri ---
-RDS_ENDPOINT="novashop-catalog-db.cxxxx.rds.amazonaws.com"
+RDS_ENDPOINT="novashop-console-db.cxxxx.us-east-1.rds.amazonaws.com"
 DB_PORT="3306"
 DB_NAME="catalogdb"
 DB_USER="novashop"
-DB_PASSWORD="YourStrongPassword123!"
+DB_PASSWORD="LAB-02'de verdiğiniz parola"
 
 # --- Domain / Host ---
 DOMAIN="${EC2_PUBLIC_IP}"
@@ -160,7 +160,7 @@ docker compose version
 EC2 üzerinde repo klasörüne geçin (veya repoyu klonlayın):
 
 ```bash
-git clone https://gitlab.com/devops-practitioner-labs/novashop.git ~/novashop || (cd ~/novashop && git pull)
+git clone https://github.com/hakanbayraktar/novashop.git ~/novashop || (cd ~/novashop && git pull)
 cd ~/novashop/labs/LAB-04
 ```
 
@@ -168,7 +168,7 @@ Sunucu için `.env` dosyasını oluşturun:
 
 ```bash
 cp .env.example .env
-nano .env   # RDS_ENDPOINT ve DB_PASSWORD değerlerini girip kaydedin
+nano .env   # EC2_PUBLIC_IP, RDS_ENDPOINT ve DB_PASSWORD değerlerini girip kaydedin
 chmod 600 .env
 set -a && source .env && set +a
 ```
@@ -198,7 +198,7 @@ docker compose -f docker-compose.prod.yml ps
 *Beklenen çıktı (yaklaşık 20-30 saniye sonra):*
 ```text
 NAME                   IMAGE                                                  STATUS                    PORTS
-novashop-catalog-prod  .../retail-store-sample-catalog:1.6.2                  Up (healthy)              8080/tcp
+novashop-catalog-prod  .../retail-store-sample-catalog:1.6.2                  Up (healthy)
 novashop-ui-prod       .../retail-store-sample-ui:1.6.2                       Up (healthy)              127.0.0.1:8888->8080/tcp
 ```
 
@@ -250,8 +250,9 @@ curl -s -k "https://${EC2_PUBLIC_IP}/healthz"
 
 ```bash
 # 3. HTTPS Üzerinden Mağaza Sayfası İçerik Kontrolü
-curl -s -k "https://${EC2_PUBLIC_IP}/" | grep -i "store"
+curl -s -k -H "Accept: text/html" "https://${EC2_PUBLIC_IP}/" | grep -o "<title>.*</title>"
 ```
+*Beklenen çıktı:* `<title>Demo Store</title>` (tarayıcı gibi `Accept` başlığı gönderilmezse UI düz metin bir sayfa döndürür).
 
 ```bash
 # 4. Otomatik Laboratuvar Doğrulama Betiğini Çalıştırma
@@ -262,11 +263,10 @@ bash ../../scripts/verify/verify-lab-04.sh "$EC2_PUBLIC_IP" --insecure
 === [LAB-04] Doğrulama Başlatılıyor: 3.120.45.67 ===
 1. HTTP (Port 80) -> HTTPS yönlendirme testi...
 ✅ HTTP -> HTTPS yönlendirmesi başarılı (HTTP 301).
-2. HTTPS üzerinden ana sayfa ve NovaShop marka kontrolü...
-✅ HTTPS erişimi ve marka başlığı ('NovaShop DevOps Store') doğrulandı.
+2. HTTPS üzerinden ana sayfa başlık kontrolü...
+✅ HTTPS erişimi ve mağaza başlığı ('Demo Store') doğrulandı.
 3. HTTPS /actuator/health sağlık kontrolü...
 ✅ Actuator sağlık kontrolü başarılı: {"status":"UP"}
-✅ HTTPS Favicon HTTP 200 OK.
 === [LAB-04] Tüm 3-Tier Doğrulamaları Başarılı! ===
 ```
 
@@ -294,12 +294,12 @@ novashop-ui-prod ... Up (healthy)
 
 #### Senaryo 1: Catalog Servisi RDS'e Bağlanamıyor (`dial tcp ...:3306: i/o timeout`)
 - **Belirti:** `docker logs novashop-catalog-prod` çıktısında `failed to connect database: dial tcp <RDS_ENDPOINT>:3306: i/o timeout` hatası.
-- **Muhtemel Neden:** RDS Security Group (`novashop-rds-sg`) kuralında EC2 Security Group kimliğinin eksik olması veya yanlış yazılması.
+- **Muhtemel Neden:** RDS Security Group (`novashop-console-rds-sg`) kuralında EC2 Security Group kimliğinin eksik olması veya yanlış yazılması.
 - **Teşhis Komutu:**
   ```bash
-  docker exec -it novashop-catalog-prod nc -zv "$RDS_ENDPOINT" 3306
+  timeout 5 bash -c "</dev/tcp/$RDS_ENDPOINT/3306" && echo "3306 açık"
   ```
-- **Güvenli Çözüm:** AWS konsolundan veya CLI ile `novashop-rds-sg` güvenlik grubunda port 3306'nın kaynağının `novashop-web-sg` olduğunu teyit edin.
+- **Güvenli Çözüm:** AWS konsolundan veya CLI ile `novashop-console-rds-sg` güvenlik grubunda port 3306'nın kaynağının `novashop-console-web-sg` olduğunu teyit edin.
 
 #### Senaryo 2: UI Servisi Açılmıyor veya Catalog'u Göremiyor (`502 Bad Gateway`)
 - **Belirti:** Tarayıcıda ürünler yüklenmiyor veya UI loglarında `Connection refused` görünüyor.

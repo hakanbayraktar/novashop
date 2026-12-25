@@ -9,7 +9,7 @@ Bu rehber, sunucunuzda hiçbir yapılandırma olmasa bile sıfırdan adım adım
 ## Genel Bakış ve Port Yapılandırması
 
 Ubuntu sunucusunda port 80 ve 443 genel Nginx Reverse Proxy'ye ayrılmıştır. Çakışmayı önlemek için:
-* **Web Arayüzü (HTTP):** `18929` (veya `8929`) portuna eşlenir.
+* **Web Arayüzü (HTTP):** `8929` portuna eşlenir.
 * **Git SSH Portu:** `2224` portuna eşlenir (Sunucunun kendi SSH 22 portunu işgal etmez).
 * **Varsayılan Yönetici Kullanıcısı:** `root`
 
@@ -17,13 +17,17 @@ Ubuntu sunucusunda port 80 ve 443 genel Nginx Reverse Proxy'ye ayrılmıştır. 
 
 ## Ön Koşul: Docker ve Docker Compose Kontrolü
 
-Sıfır bir makinede Docker Engine ve Compose eklentisini kurun:
+Docker ve Compose kurulu olmalıdır:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl docker.io docker-compose-plugin
-sudo usermod -aG docker $USER
+docker --version
 ```
+
+```bash
+docker compose version
+```
+
+Komutlar bulunamazsa [README](README.md) içindeki Adım 0.2'yi uygulayın. Docker CE kurulu bir makineye `docker.io` paketini kurmayın; apt Docker CE'yi kaldırır.
 
 ---
 
@@ -115,7 +119,7 @@ docker exec -it gitlab-ce grep 'Password:' /etc/gitlab/initial_root_password
 
 #### Model A: Doğrudan IP ile Erişim (DNS'siz)
 ```text
-http://<UBUNTU_IP>:18929 (veya 8929)
+http://<UBUNTU_IP>:8929
 ```
 
 #### Model B: Kurumsal DNS ve SSL ile Erişim

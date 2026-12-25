@@ -13,6 +13,7 @@ import argparse
 import datetime
 import json
 import random
+import socket
 import sys
 import time
 import uuid
@@ -38,7 +39,7 @@ def simulate_http_traffic(ui_url, count, inject_errors=False):
 
     endpoints = [
         ("GET", "/", 40),
-        ("GET", "/catalogue", 25),
+        ("GET", "/catalog", 25),
         ("GET", "/cart", 15),
         ("GET", "/checkout", 15),
     ]
@@ -86,6 +87,7 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
     docker_index = f"novashop-docker-{date_suffix}"
     k8s_index = f"novashop-k8s-{date_suffix}"
     jenkins_index = f"novashop-jenkins-{date_suffix}"
+    ubuntu_index = f"novashop-ubuntu-{date_suffix}"
 
     # 1. Mikroservis Log Şablonları (Docker & Kubernetes Pods)
     log_templates = [
@@ -120,8 +122,27 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
         ("ERROR", "Trivy scan detected 1 CRITICAL CVE in base image node:18-alpine. Build ABORTED.", "novashop-pipeline", "Trivy-Scan"),
     ]
 
+    # Host events deliberately use the same trace id when they relate to a
+    # request.  This lets students demonstrate a realistic cross-source
+    # investigation in Kibana Discover.
+    ubuntu_templates = [
+        ("INFO", "systemd[1]: novashop workload health check completed", "systemd"),
+        ("INFO", "sshd: accepted publickey authentication for devops student", "sshd"),
+        ("WARN", "kernel: TCP connection backlog above normal baseline", "kernel"),
+        ("WARN", "docker.service: container image cleanup deferred", "docker"),
+        ("ERROR", "nginx: upstream checkout returned 504", "nginx"),
+    ]
+
     indexed = 0
     bulk_lines = []
+
+    def add(index, document):
+        nonlocal indexed
+        # Fluent Bit'in topladigi gercek loglardan ayirmak icin isaretlenir.
+        document["simulated"] = True
+        bulk_lines.append(json.dumps({"index": {"_index": index}}))
+        bulk_lines.append(json.dumps(document))
+        indexed += 1
 
     for i in range(count):
         trace_id = hex_id(16)
@@ -135,8 +156,8 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
             idx = random.choices(range(len(log_templates)), weights=weights)[0]
             level, msg, srv, status = log_templates[idx]
 
-        # A. Docker Konteyner Logu
-        doc_docker = {
+        # A. Uygulama logu: iş alanı, kullanıcı ve hata korelasyonu.
+        doc_application = {
             "@timestamp": get_iso_timestamp(),
             "service": srv,
             "level": level,
@@ -145,15 +166,30 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
             "trace_id": trace_id,
             "span_id": span_id,
             "http_status": status,
-            "log_source": "docker_container",
+            "log_source": "application",
+            "environment": "training",
+            "event_category": "application",
             "duration_ms": random.randint(15, 650) if level != "ERROR" else random.randint(3000, 5200),
             "amount": round(random.uniform(25.0, 850.0), 2) if "Order" in msg or "Payment" in msg else None
         }
-        bulk_lines.append(json.dumps({"index": {"_index": docker_index}}))
-        bulk_lines.append(json.dumps(doc_docker))
-        indexed += 1
+        add(docker_index, doc_application)
 
-        # B. Kubernetes Pod Logu (Kind cluster simülasyonu)
+        # B. Docker runtime logu: uygulama olayının konteyner bağlamı.
+        doc_docker = {
+            "@timestamp": get_iso_timestamp(),
+            "service": srv,
+            "level": level,
+            "message": f"container={srv} {msg}",
+            "trace_id": trace_id,
+            "span_id": span_id,
+            "http_status": status,
+            "log_source": "docker_container",
+            "event_category": "container",
+            "container": {"name": srv, "runtime": "docker", "image": f"novashop/{srv.replace('novashop-', '')}:training"}
+        }
+        add(docker_index, doc_docker)
+
+        # C. Kubernetes Pod Logu (Kind cluster simülasyonu)
         pod_suffix = hex_id(3)
         doc_k8s = {
             "@timestamp": get_iso_timestamp(),
@@ -170,9 +206,23 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
                 "host": "kind-control-plane"
             }
         }
-        bulk_lines.append(json.dumps({"index": {"_index": k8s_index}}))
-        bulk_lines.append(json.dumps(doc_k8s))
-        indexed += 1
+        add(k8s_index, doc_k8s)
+
+        # D. Ubuntu host logu: kaynak ve erişim katmanını da görünür kılar.
+        host_level, host_msg, host_process = random.choice(ubuntu_templates)
+        if inject_errors and random.random() < 0.5:
+            host_level, host_msg, host_process = ubuntu_templates[-1]
+        add(ubuntu_index, {
+            "@timestamp": get_iso_timestamp(),
+            "service": "ubuntu-host",
+            "level": host_level,
+            "message": host_msg,
+            "trace_id": trace_id,
+            "log_source": "ubuntu_system",
+            "event_category": "host",
+            "host": {"name": socket.gethostname(), "os": {"name": "Ubuntu"}},
+            "process": {"name": host_process}
+        })
 
     # C. Jenkins CI/CD Pipeline Logları
     jenkins_count = max(3, count // 3)
@@ -193,20 +243,20 @@ def simulate_elasticsearch_logs(es_url, count, inject_errors=False):
             "message": f"[Build #{build_num}] [{j_stage}] {j_msg}",
             "log_source": "jenkins_cicd"
         }
-        bulk_lines.append(json.dumps({"index": {"_index": jenkins_index}}))
-        bulk_lines.append(json.dumps(doc_jenkins))
-        indexed += 1
+        add(jenkins_index, doc_jenkins)
 
     payload = "\n".join(bulk_lines) + "\n"
     try:
         r = requests.post(f"{es_url}/_bulk", data=payload, headers={"Content-Type": "application/x-ndjson"}, timeout=10)
-        if r.status_code in (200, 201):
+        if r.status_code in (200, 201) and not r.json().get("errors", False):
             print(f"    ✅ {indexed} adet yapılandırılmış log Elasticsearch'e indekslendi:")
             print(f"       • Docker:     {docker_index}")
             print(f"       • Kubernetes: {k8s_index}")
             print(f"       • Jenkins:    {jenkins_index}")
+            print(f"       • Ubuntu:     {ubuntu_index}")
         else:
-            print(f"    ⚠️ Elasticsearch bulk yanıtı: {r.status_code}")
+            details = r.json() if r.headers.get("content-type", "").startswith("application/json") else r.text
+            print(f"    ⚠️ Elasticsearch bulk yanıtı: {r.status_code} -- {details}")
     except Exception as e:
         print(f"    ❌ Elasticsearch bağlantı hatası: {e}")
 
@@ -336,8 +386,9 @@ def main():
     parser.add_argument("--burst", type=int, default=30, help="Tek seferde üretilecek işlem sayısı (Varsayılan: 30)")
     parser.add_argument("--continuous", action="store_true", help="Arka planda sürekli periyodik veri üretimi")
     parser.add_argument("--error-burst", action="store_true", help="SLO alarmını tetikleyecek yoğun hata enjeksiyonu")
+    parser.add_argument("--log-multiplier", type=int, default=2, help="Her trafik isteği için üretilecek log olay çarpanı (Varsayılan: 2)")
     parser.add_argument("--ui-url", default="http://localhost:8888", help="NovaShop UI URL (Varsayılan: http://localhost:8888)")
-    parser.add_argument("--es-url", default="http://localhost:9200", help="Elasticsearch URL (Varsayılan: http://localhost:9200)")
+    parser.add_argument("--es-url", default="http://localhost:9200", help="Elasticsearch URL (Varsayılan: http://localhost:9200; boş verilirse log gönderilmez)")
     parser.add_argument("--otel-url", default="http://localhost:4318/v1/traces", help="OTel Traces URL")
 
     args = parser.parse_args()
@@ -364,12 +415,13 @@ def main():
             print(f"\n--- [Döngü #{cycle}] Canlı veri akışı üretiliyor... ---")
 
         simulate_http_traffic(ui_target, args.burst, inject_errors=args.error_burst)
-        simulate_elasticsearch_logs(args.es_url, args.burst * 2, inject_errors=args.error_burst)
+        if args.es_url:
+            simulate_elasticsearch_logs(args.es_url, args.burst * args.log_multiplier, inject_errors=args.error_burst)
         simulate_jaeger_traces(args.otel_url, max(5, args.burst // 3), inject_errors=args.error_burst)
 
         print("\n🎉 Tüm veriler başarıyla enjekte edildi!")
-        print("   • Grafana: http://localhost:3000 (RED ve e-ticaret metrikleri güncellendi)")
-        print("   • Kibana:  http://localhost:5601 (Discover ve Dashboard logları güncellendi)")
+        print("   • Grafana: http://localhost:13000 (RED ve e-ticaret metrikleri güncellendi)")
+        print("   • Kibana:  http://localhost:15601 (Discover ve Dashboard logları güncellendi)")
         print("   • Jaeger:  http://localhost:16686 (Yeni izler eklendi)")
 
         if not args.continuous:

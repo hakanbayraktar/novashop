@@ -51,3 +51,9 @@ variable "db_name" {
   description = "RDS başlangıç veritabanı adı"
   default     = "catalogdb"
 }
+
+variable "ssh_cidr" {
+  type        = string
+  description = "SSH (22) açılacak IP bloğu (kendi IP adresiniz/32); boşsa 22 kapalı kalır"
+  default     = ""
+}

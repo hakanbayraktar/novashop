@@ -20,7 +20,7 @@ Her iki kurulum aynı AWS hesabında bağımsız ve çakışmadan çalışacak �
 
 - **VPC Mimarisi:** Virtual Private Cloud (VPC), Public Subnet, Private Subnet, Internet Gateway (IGW) ve Route Table yapılandırması.
 - **Güvenlik Grupları (Security Groups):** Katmanlı güvenlik ilkesiyle web sunucusuna HTTP/SSH, veritabanına yalnızca EC2 güvenlik grubundan port 3306 erişimi verme.
-- **EC2 & Cloud-Init:** Ubuntu 22.04 LTS üzerinde `user_data` ile Nginx web sunucusunu ve `/healthz` sağlık kontrolünü devreye alma.
+- **EC2 & Cloud-Init:** Ubuntu 26.04 LTS üzerinde `user_data` ile Nginx web sunucusunu ve `/healthz` sağlık kontrolünü devreye alma.
 - **RDS MySQL (Private):** DB Subnet Group oluşturarak veritabanını dış internete tamamen kapalı (`PubliclyAccessible: false`) ve Single-AZ olarak konuşlandırma.
 - **Terraform IaC:** Modüler kod tabanı (`vpc`, `security`, `ec2`, `rds`) ile insan hatasını sıfırlayarak altyapıyı otomatik kurma.
 - **Maliyet ve Temizlik:** Laboratuvar bitiminde kaynakları kontrollü biçimde (`terraform destroy` ve Console silme adımları) temizleme.
@@ -56,7 +56,7 @@ graph TD
             end
 
             subgraph DB_Tier ["Katman 2: Database Tier - Private Subnets"]
-                RDS[("1x RDS MySQL 8.0 - Single-AZ<br/>Port 3306<br/>SG: rds-sg<br/>PubliclyAccessible: false")]
+                RDS[("1x RDS MySQL 8.4 - Single-AZ<br/>Port 3306<br/>SG: rds-sg<br/>PubliclyAccessible: false")]
             end
 
             Web -->|"MySQL :3306 - Yalnızca Web SG"| RDS
@@ -79,19 +79,33 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
    - **Name tag:** `novashop-console-vpc`
    - **IPv4 CIDR block:** `10.0.0.0/16`
    - **Create VPC** butonuna tıklayın.
+
+   ![Create VPC formu](images/01-vpc-olustur.png)
+
 4. **DNS Ayarlarını Etkinleştirin:**
    - Oluşturduğunuz `novashop-console-vpc`'yi seçin -> **Actions** -> **Edit VPC settings**.
    - **Enable DNS hostnames** kutucuğunu işaretleyin ve kaydedin.
+
+   ![Actions menüsünde Edit VPC settings](images/02-vpc-actions.png)
+
+   ![Enable DNS hostnames kutusu](images/03-vpc-dns.png)
+
 5. **İnternet Ağ Geçidi (Internet Gateway) Oluşturun:**
    - Sol menüden **Internet Gateways** -> **Create internet gateway**.
    - **Name tag:** `novashop-console-igw` -> **Create internet gateway**.
    - Açılan sayfada **Actions** -> **Attach to VPC** -> `novashop-console-vpc` seçin ve **Attach** butonuna tıklayın.
+
+   ![Create internet gateway formu](images/04-igw-olustur.png)
+
 6. **Subnet'leri Oluşturun (Sol menüden Subnets -> Create subnet):**
    - **VPC ID:** `novashop-console-vpc` seçin.
    - **Subnet 1 (Public):**
      - Subnet name: `novashop-console-public-1a`
      - Availability Zone: `us-east-1a`
      - IPv4 subnet CIDR block: `10.0.1.0/24`
+
+   ![Birinci subnet'in alanları](images/05-subnet-olustur.png)
+
    - **Add new subnet** butonuna tıklayın.
    - **Subnet 2 (Private 1):**
      - Subnet name: `novashop-console-private-1a`
@@ -103,16 +117,30 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
      - Availability Zone: `us-east-1b`
      - IPv4 subnet CIDR block: `10.0.11.0/24`
    - **Create subnet** butonuna tıklayın.
+
+   ![Add new subnet ve Create subnet butonları](images/06-subnet-ekle.png)
+
 7. **Public Subnet için Otomatik IP Atamasını Açın:**
    - `novashop-console-public-1a` seçin -> **Actions** -> **Edit subnet settings** -> **Enable auto-assign public IPv4 address** işaretleyin ve kaydedin.
+
+   ![Enable auto-assign public IPv4 address kutusu](images/07-subnet-otomatik-ip.png)
+
 8. **Route Table Yapılandırması:**
    - Sol menüden **Route Tables** -> **Create route table**.
    - **Name:** `novashop-console-public-rt`, **VPC:** `novashop-console-vpc` -> **Create**.
+
+   ![Create route table formu](images/08-route-table.png)
+
    - Oluşturulan route table seçili iken **Routes** sekmesi -> **Edit routes** -> **Add route**:
      - Destination: `0.0.0.0/0`
      - Target: `Internet Gateway` -> `novashop-console-igw` seçin -> **Save changes**.
+
+   ![0.0.0.0/0 için Internet Gateway route'u](images/09-route-ekle.png)
+
    - **Subnet associations** sekmesi -> **Edit subnet associations**:
      - `novashop-console-public-1a` kutucuğunu işaretleyin -> **Save associations**.
+
+   ![Public subnet'i route table'a bağlama](images/10-subnet-iliskilendir.png)
 
 ---
 
@@ -126,6 +154,9 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
      - **Kural 1:** Type: `HTTP`, Port: `80`, Source: `Anywhere-IPv4` (`0.0.0.0/0`).
      - **Kural 2:** Type: `SSH`, Port: `22`, Source: `My IP` (Kendi IP adresiniz).
    - **Create security group** butonuna tıklayın.
+
+   ![Web security group formu](images/11-web-sg.png)
+
 2. İkinci güvenlik grubunu oluşturun (RDS için):
    - **Create security group** butonuna tıklayın.
    - **Security group name:** `novashop-console-rds-sg`
@@ -135,20 +166,32 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
      - Type: `MYSQL/Aurora`, Port: `3306`, Source: `Custom` -> Açılan kutudan `novashop-console-web-sg` grubunu seçin.
    - **Create security group** butonuna tıklayın.
 
+   ![RDS security group inbound kuralı](images/12-rds-sg.png)
+
 ---
 
 ### Adım 1.3: EC2 Web Sunucusunun Başlatılması
 
 1. AWS Console arama çubuğuna **EC2** yazın ve **Instances** -> **Launch instances** butonuna tıklayın:
    - **Name:** `novashop-console-web`
-   - **Application and OS Images:** `Ubuntu` -> `Ubuntu Server 22.04 LTS (HVM), SSD Volume Type`
-   - **Instance type:** `t3.medium` (2 vCPU, 4 GB RAM) veya `t3.small` seçin.
+   - **Application and OS Images:** `Ubuntu` -> `Ubuntu Server 26.04 LTS (HVM), SSD Volume Type`
+   - **Instance type:** `t3.small` seçin. Yalnız Nginx çalışacağı için yeterlidir.
    - **Key pair (login):** Mevcut bir `.pem` key pair seçin veya **Create new key pair** diyerek `novashop-key` adıyla oluşturup indirin.
+
+   ![Sunucu adı ve Ubuntu 26.04 image'ı](images/13-ec2-ad-ve-image.png)
+
+   ![Create key pair penceresi](images/14-key-pair.png)
+
+   ![Instance type, key pair ve Network settings Edit butonu](images/15-ec2-tip.png)
+
 2. **Network settings** bölümünde **Edit** butonuna tıklayın:
    - **VPC:** `novashop-console-vpc`
    - **Subnet:** `novashop-console-public-1a`
    - **Auto-assign public IP:** `Enable`
    - **Firewall (security groups):** `Select existing security group` -> `novashop-console-web-sg` seçin.
+
+   ![Network settings alanları](images/16-ec2-ag.png)
+
 3. **Advanced details (Gelişmiş Ayrıntılar)** bölümünü genişletin ve en alttaki **User data** kutusuna şu betiği yapıştırın:
    ```bash
    #!/bin/bash
@@ -162,6 +205,7 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
        listen 80 default_server;
        listen [::]:80 default_server;
        server_name _;
+       charset utf-8;
 
        location = /healthz {
            access_log off;
@@ -180,6 +224,8 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
    ```
 4. **Launch instance** butonuna tıklayın.
 
+   ![User data kutusu ve Launch instance butonu](images/17-user-data.png)
+
 ---
 
 ### Adım 1.4: RDS MySQL Veritabanının Oluşturulması
@@ -191,25 +237,51 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
    - **VPC:** `novashop-console-vpc`
    - **Add subnets:** Availability Zones listesinden `us-east-1a` ve `us-east-1b` seçin. Subnets listesinden `10.0.10.0/24` ve `10.0.11.0/24` subnetlerini ekleyin.
    - **Create** butonuna tıklayın.
+
+   ![Create DB subnet group formu](images/18-subnet-group.png)
+
 3. Sol menüden **Databases** -> **Create database**:
-   - **Choose a database creation method:** `Standard create`
-   - **Engine type:** `MySQL`, Edition: `MySQL Community`, Version: `MySQL 8.0.x`
-   - **Templates:** `Free Tier` seçin.
+   - **Engine type:** `MySQL`
+   - **Choose a database creation method:** `Full configuration`
+
+   ![MySQL ve Full configuration seçimi](images/19-rds-motor.png)
+
+   - **Templates:** `Sandbox` seçin. Tek sunuculu (Single-AZ) kurulum kendiliğinden seçilir.
+
+   ![Sandbox şablonu](images/20-rds-sablon.png)
+
    - **Settings:**
+     - Engine version: listede seçili gelen `MySQL 8.4.x`
      - DB instance identifier: `novashop-console-db`
      - Master username: `novashop`
      - Master password: `NovaShopDevOps2026!` (onaylayarak tekrar girin)
-   - **Instance configuration:** `db.t3.small` (2 vCPU, 2 GB RAM - kararlı çalışma için) veya Free Tier için `db.t3.micro` seçin.
+
+   ![Sürüm, DB instance identifier ve Master username](images/21-rds-ad.png)
+
+   ![Self managed ve parola alanları](images/22-rds-parola.png)
+
+   - **Instance configuration:** `db.t3.micro` seçin.
    - **Storage:** `gp3`, 20 GiB allocated storage (Enable storage autoscaling kutusunu kaldırabilirsiniz).
+
+   ![Instance type ve storage alanları](images/23-rds-tip-ve-disk.png)
+
    - **Connectivity:**
      - Virtual private cloud (VPC): `novashop-console-vpc`
      - DB subnet group: `novashop-console-db-subnet-group`
      - Public access: **No** (Güvenlik gereği dış dünyaya kesinlikle kapalı)
      - Existing VPC security groups: `novashop-console-rds-sg` seçin (`default` grubunu kaldırın).
+
+   ![Connectivity alanları](images/24-rds-ag.png)
+
    - **Additional configuration (Ek Yapılandırma):**
      - Initial database name: `catalogdb`
      - Enable automated backups: İsteğe bağlı (hızlı silinebilmesi için kapatabilirsiniz).
+
+   ![Initial database name ve Enable automated backup](images/25-rds-ek-ayarlar.png)
+
    - **Create database** butonuna tıklayın. *(RDS'in `Available` duruma gelmesi yaklaşık 5-10 dakika sürebilir).*
+
+   ![Create database butonu](images/26-rds-olustur.png)
 
 ---
 
@@ -217,7 +289,13 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
 
 1. **EC2 Web Sayfasını ve Sağlık Durumunu Test Edin:**
    - EC2 panelinden `novashop-console-web` sunucusunun **Public IPv4 address** bilgisini alın.
+
+   ![Sunucunun Public IPv4 address bilgisi](images/27-ec2-ip.png)
+
    - Tarayıcınızda `http://<EC2_PUBLIC_IP>` adresini açın -> *"NovaShop DevOps Store (AWS Console ile Kuruldu)"* başlığını görmelisiniz.
+
+   ![AWS Console ile kurulan NovaShop sayfası](images/28-web-sayfasi.png)
+
    - Terminalden sağlık kontrolü yapın:
      ```bash
      curl -i http://<EC2_PUBLIC_IP>/healthz
@@ -226,6 +304,9 @@ Bu bölümde AWS Web Konsolu arayüzünü kullanarak altyapıyı adım adım olu
 
 2. **EC2 Üzerinden Private RDS Bağlantısını Test Edin:**
    - RDS panelinden veritabanınızın **Endpoint** adresini kopyalayın (örn: `novashop-console-db.cxxxx.us-east-1.rds.amazonaws.com`).
+
+   ![Available durumu ve RDS endpoint adresi](images/29-rds-endpoint.png)
+
    - Sunucuya SSH ile bağlanın:
      ```bash
      ssh -i novashop-key.pem ubuntu@<EC2_PUBLIC_IP>
@@ -256,8 +337,8 @@ novashop/labs/LAB-02/terraform-basic-infra/
 └── modules/
     ├── vpc/                   # VPC (10.1.0.0/16), IGW, Public & Private Subnetler
     ├── security/              # Web SG (:80, :22) ve RDS SG (:3306)
-    ├── ec2/                   # Ubuntu 22.04 LTS, Nginx ve Cloud-Init
-    └── rds/                   # DB Subnet Group ve MySQL 8.0 instance
+    ├── ec2/                   # Ubuntu 26.04 LTS, Nginx ve Cloud-Init
+    └── rds/                   # DB Subnet Group ve MySQL 8.4 instance
 ```
 
 ---
@@ -295,6 +376,12 @@ cd ~/novashop/labs/LAB-02/terraform-basic-infra
 cp terraform.tfvars.example terraform.tfvars
 ```
 
+SSH (22) yalnız kendi IP adresinize açılır. IP adresinizi dosyaya yazın:
+
+```bash
+sed -i "s|SIZIN_IP|$(curl -s https://checkip.amazonaws.com)|" terraform.tfvars
+```
+
 `terraform.tfvars` dosyasını inceleyin. Konsoldaki kurulumla çakışmaması için tüm kaynakların ön eki `novashop-tf` ve VPC ağı `10.1.0.0/16` olarak ayarlanmıştır:
 ```hcl
 aws_region           = "us-east-1"
@@ -302,8 +389,10 @@ project_name         = "novashop-tf"
 vpc_cidr             = "10.1.0.0/16"
 public_subnet_cidr   = "10.1.1.0/24"
 private_subnet_cidrs = ["10.1.10.0/24", "10.1.11.0/24"]
-ec2_instance_type    = "t3.medium" # Kararlı web sunucusu için 4 GB RAM
-db_instance_class    = "db.t3.small"  # MySQL 8.0 için 2 GB RAM
+my_ip                = "SIZIN_IP/32" # SSH erişimi için kendi IP adresiniz
+ec2_instance_type    = "t3.micro"    # Yalnız Nginx çalışır, 1 GB RAM yeter
+key_name             = "novashop-key" # Adım 2.3'te oluşturulan SSH anahtarı
+db_instance_class    = "db.t3.micro" # En küçük RDS sınıfı
 db_name              = "catalogdb"
 db_username          = "novashop"
 db_password          = "NovaShopDevOps2026!"
@@ -335,7 +424,6 @@ terraform init -reconfigure -backend-config="bucket=$BUCKET_NAME"
 
 *Beklenen çıktı:* `Terraform has been successfully initialized!`
 
-
 ---
 
 ### Adım 2.4: Altyapı Planını İnceleme (`plan`)
@@ -346,7 +434,7 @@ Terraform'un AWS üzerinde hangi kaynakları oluşturacağını önceden görün
 terraform plan
 ```
 
-*Beklenen çıktı:* `Plan: 13 to add, 0 to change, 0 to destroy.`  
+*Beklenen çıktı:* `Plan: 12 to add, 0 to change, 0 to destroy.`  
 (1 VPC, 3 Subnet, 1 IGW, 1 Route Table, 1 Route Table Association, 2 Security Group, 1 EC2 Instance, 1 DB Subnet Group, 1 RDS Instance ve veri kaynakları).
 
 ---
@@ -363,7 +451,7 @@ terraform apply -auto-approve
 
 *Beklenen çıktı örneği:*
 ```text
-Apply complete! Resources: 13 added, 0 changed, 0 destroyed.
+Apply complete! Resources: 12 added, 0 changed, 0 destroyed.
 
 Outputs:
 
@@ -389,14 +477,14 @@ curl -i $(terraform output -raw health_check_url)
 *Beklenen yanıt:*
 ```json
 HTTP/1.1 200 OK
-Content-Type: application/json
+Content-Type: application/json; charset=utf-8
 
 {"status":"UP","layer":"web","provisioner":"terraform","service":"novashop-storefront"}
 ```
 
 ```bash
 # 2. Ana Sayfa HTML Kontrolü
-curl -s $(terraform output -raw storefront_url) | grep "NovaShop DevOps Store"
+curl -s $(terraform output -raw storefront_url) | grep -o "<title>.*</title>"
 ```
 
 *Beklenen çıktı:* `<title>NovaShop DevOps Store (Terraform IaC)</title>`
@@ -461,7 +549,7 @@ cd ~/novashop/labs/LAB-02/terraform-basic-infra
 terraform destroy -auto-approve
 ```
 
-*Beklenen çıktı:* `Destroy complete! Resources: 13 destroyed.`
+*Beklenen çıktı:* `Destroy complete! Resources: 12 destroyed.`
 
 ---
 
@@ -471,12 +559,51 @@ Console üzerinden elle kurduğunuz kaynakları bağımlılık sırasına göre 
 
 1. **RDS Veritabanı:**
    - RDS -> Databases -> `novashop-console-db` seçin -> **Actions** -> **Delete**.
-   - *"Create final snapshot?"* seçeneğini kaldırın, onay kutucuğunu işaretleyin, `delete me` yazarak silin.
-   - RDS -> Subnet groups -> `novashop-console-db-subnet-group` silin.
+
+   ![Actions menüsünde Delete](images/30-rds-sil.png)
+
+   - **Create final snapshot** işaretini kaldırın, çıkarsa onay kutusunu işaretleyin, kutuya `delete me` yazıp **Delete** butonuna tıklayın.
+
+   ![RDS silme penceresi](images/31-rds-sil-onay.png)
+
+   - RDS -> Subnet groups -> `novashop-console-db-subnet-group` silin. Önce veritabanının listeden kalkmasını bekleyin.
 2. **EC2 Sunucusu:**
-   - EC2 -> Instances -> `novashop-console-web` seçin -> **Instance state** -> **Terminate instance**.
+   - EC2 -> Instances -> `novashop-console-web` seçin -> **Instance state** -> **Terminate (delete) instance**.
+
+   ![Instance state menüsünde Terminate](images/32-ec2-sil.png)
+
 3. **Güvenlik Grupları:**
    - VPC -> Security Groups -> Önce `novashop-console-rds-sg` silin, ardından `novashop-console-web-sg` silin.
 4. **VPC ve Ağ Bileşenleri:**
    - VPC -> Your VPCs -> `novashop-console-vpc` seçin -> **Actions** -> **Delete VPC**.
    - *(AWS, bu VPC'ye bağlı Subnet'leri, Internet Gateway'i ve Route Table'ı otomatik olarak birlikte silecektir).*
+
+---
+
+### 3. SSH Anahtarı ve tfstate Bucket'ının Silinmesi
+
+Sırada LAB-04 veya LAB-05 varsa bu adımı o lablardan sonra uygulayın.
+
+`novashop-key` anahtar çiftini ve yerel `.pem` dosyasını silin:
+
+```bash
+aws ec2 delete-key-pair --key-name novashop-key --region us-east-1
+```
+
+```bash
+rm -f ~/.ssh/novashop-key.pem
+```
+
+Bucket versiyonlu olduğu için önce bütün nesne sürümlerini, sonra bucket'ı silin:
+
+```bash
+BUCKET_NAME="novashop-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+```
+
+```bash
+aws s3api list-object-versions --bucket "$BUCKET_NAME" --query '[Versions,DeleteMarkers][][].[Key,VersionId]' --output text | while read -r KEY VERSION; do [ "$KEY" = "None" ] || aws s3api delete-object --bucket "$BUCKET_NAME" --key "$KEY" --version-id "$VERSION" >/dev/null; done
+```
+
+```bash
+aws s3api delete-bucket --bucket "$BUCKET_NAME" --region us-east-1
+```

@@ -16,13 +16,17 @@ Bu rehber, sunucunuzda hiçbir ön kurulum olmasa dahi sıfırdan adım adım Je
 
 ## Ön Koşul: Docker ve Docker Compose Kontrolü
 
-Sıfır bir Ubuntu makinesinde Docker Engine ve Docker Compose v2 eklentisini kurun:
+Docker ve Compose kurulu olmalıdır:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl docker.io docker-compose-plugin
-sudo usermod -aG docker $USER
+docker --version
 ```
+
+```bash
+docker compose version
+```
+
+Komutlar bulunamazsa [README](README.md) içindeki Adım 0.2'yi uygulayın. Docker CE kurulu bir makineye `docker.io` paketini kurmayın; apt Docker CE'yi kaldırır.
 
 ---
 

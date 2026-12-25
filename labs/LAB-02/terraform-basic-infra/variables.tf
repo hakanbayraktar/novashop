@@ -30,14 +30,13 @@ variable "private_subnet_cidrs" {
 
 variable "my_ip" {
   type        = string
-  description = "SSH erişimi için izin verilen IP bloğu (Güvenlik için kullanıcı genel IP'si/32 önerilir)"
-  default     = "0.0.0.0/0"
+  description = "SSH erişimi için izin verilen IP bloğu (kendi genel IP adresiniz/32)"
 }
 
 variable "ec2_instance_type" {
   type        = string
-  description = "EC2 sunucu donanım sınıfı (Java 21 / Spring Boot için 4 GB RAM sunan t3.medium önerilir)"
-  default     = "t3.medium"
+  description = "EC2 sunucu donanım sınıfı (bu labda yalnız Nginx çalışır)"
+  default     = "t3.micro"
 }
 
 variable "key_name" {
@@ -48,8 +47,8 @@ variable "key_name" {
 
 variable "db_instance_class" {
   type        = string
-  description = "RDS MySQL instance sınıfı (Kararlı çalışma için db.t3.small önerilir)"
-  default     = "db.t3.small"
+  description = "RDS MySQL instance sınıfı"
+  default     = "db.t3.micro"
 }
 
 variable "db_name" {
