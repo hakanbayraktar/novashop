@@ -19,11 +19,12 @@ pipeline {
             }
         }
 
-        stage('2. Birim Testler (Java 21)') {
+        stage('2. Birim Testler (Java 25)') {
             steps {
                 dir('src/ui') {
                     echo "Spring Boot Actuator ve UI birim testleri çalıştırılıyor..."
-                    sh './mvnw clean test -B'
+                    // Jenkins'in kendi JDK'sı 21; testler aynı workspace ile JDK 25 container'ında koşar
+                    sh 'docker run --rm --volumes-from "$(hostname)" -w "$PWD" public.ecr.aws/docker/library/eclipse-temurin:25-jdk ./mvnw clean test -B'
                 }
             }
         }

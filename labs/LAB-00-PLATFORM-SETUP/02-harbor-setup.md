@@ -109,11 +109,18 @@ sudo docker compose ps
 1. Tarayıcınızdan Harbor'a erişin:
    * **Doğrudan IP ile:** `http://<UBUNTU_IP>:18082`
    * **veya DNS/SSL ile:** `https://student100-harbor.devopsatolyesi.com`
-2. Giriş yapın (`admin` / `Harbor12345`).
+2. Kullanıcı adını (1) ve parolayı (2) yazıp **Log In** düğmesine (3) basın (`admin` / `Harbor12345`).
+
+![Harbor giriş ekranı](images/02-harbor-giris.png)
+
 3. Sol menüden **Projects** -> **+ New Project** butonuna basın:
    * **Project Name:** `novashop`
    * **Access Level:** **Public** kutucuğunu işaretleyin (Böylece Kubernetes kümesi imaj çekerken k8s imagePullSecret gerektirmez).
    * **OK** butonuna basarak projeyi oluşturun.
+
+Açılan pencerede proje adını yazın (1), **Public** kutusunu işaretleyin (2) ve **OK** düğmesine (3) basın.
+
+![New Project penceresi](images/02-harbor-yeni-proje.png)
 
 ---
 

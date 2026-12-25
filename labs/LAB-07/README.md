@@ -49,6 +49,11 @@ Kurumsal DevOps standartlarına uygun olarak; yerel veya bulut ortamında barın
 
 3. **Gerekli Araçlar:** Docker Engine, Docker Compose v2, `curl`, Git.
 
+4. **Boş Disk Alanı:** Image derlemeleri ve kind kümesi aynı diske yazar. Disk dolarsa Pod'lar `ErrImagePull` durumunda kalır, Jenkins `no space left on device` hatasıyla durur. Başlamadan önce ve hata aldığınızda `Avail` ve `Use%` sütunlarını kontrol edin.
+   ```bash
+   df -h /
+   ```
+
 ---
 
 ### Mimari
@@ -61,7 +66,7 @@ graph TD
         Repo -->|Webhook Tetikleme| CI[Jenkins / GitLab CI Runner]
         
         subgraph Pipeline_Asamalari ["Pipeline Aşamaları"]
-            CI --> Step1[1. Checkout & Java 21 Test]
+            CI --> Step1[1. Checkout & Java 25 Test]
             Step1 --> Step2[2. Multi-stage Docker Build]
             Step2 --> Step3[3. Harbor Login Robot Account]
             Step3 --> Step4[4. Docker Push Immutable Tag]
@@ -135,81 +140,38 @@ Hesabın adı `robot$novashop+novashop-cicd` olur. **Secret** değerini (1) sağ
 
 Reponun kök dizininde kurumsal dağıtım hattını tanımlayan `Jenkinsfile` dosyasını inceleyin:
 
-```groovy
-pipeline {
-    agent any
-
-    environment {
-        // Model A: '127.0.0.1:18082' veya Model B: '<SUBDOMAIN>-harbor.<DOMAIN_NAME>'
-        HARBOR_REGISTRY = "${env.HARBOR_HOST ?: '127.0.0.1:18082'}"
-        HARBOR_PROJECT  = 'novashop'
-        IMAGE_NAME      = 'novashop-ui'
-        HARBOR_CREDS    = credentials('harbor-robot-secret') // Jenkins Credentials Store
-    }
-
-    stages {
-        stage('1. Checkout & Kaynak Doğrulama') {
-            steps {
-                checkout scm
-                sh 'git log -n 1 --oneline'
-            }
-        }
-
-        stage('2. Birim Testleri (Maven)') {
-            steps {
-                dir('src/ui') {
-                    sh './mvnw test'
-                }
-            }
-        }
-
-        stage('3. Docker İmaj Derleme') {
-            steps {
-                script {
-                    SHORT_SHA = sh(script: "git rev-parse --short HEAD", returnStdout: true).trim()
-                    IMAGE_TAG = "sha-${SHORT_SHA}"
-                    FULL_IMAGE_URI = "${HARBOR_REGISTRY}/${HARBOR_PROJECT}/${IMAGE_NAME}:${IMAGE_TAG}"
-
-                    sh "docker build -t ${FULL_IMAGE_URI} src/ui"
-                }
-            }
-        }
-
-        stage('4. Harbor Kimlik Doğrulama & Push') {
-            steps {
-                script {
-                    sh """
-                        echo "\$HARBOR_CREDS_PSW" | docker login ${HARBOR_REGISTRY} -u "\$HARBOR_CREDS_USR" --password-stdin
-                        docker push ${FULL_IMAGE_URI}
-                    """
-                }
-            }
-        }
-
-        stage('5. Güvenlik ve Zafiyet Analizi (Quality Gate)') {
-            steps {
-                script {
-                    echo "Harbor yerleşik Trivy taraması bekleniyor..."
-                    // Zafiyet eşiği: HIGH veya CRITICAL tespit edilirse pipeline durdurulabilir
-                }
-            }
-        }
-    }
-
-    post {
-        always {
-            sh "docker logout ${HARBOR_REGISTRY} || true"
-            cleanWs()
-        }
-        success {
-            echo "Pipeline başarıyla tamamlandı. İmaj Harbor'a güvenle aktarıldı."
-        }
-        failure {
-            echo "Pipeline başarısız oldu! Güvenlik veya derleme hatası tespit edildi."
-        }
-    }
-}
+```bash
+cat ~/novashop/Jenkinsfile
 ```
+Aşamalar sırayla kaynak kontrolü, JDK 25 container'ında birim testler, güvenlik denetimi, image derleme ve robot hesabıyla Harbor'a push işlemidir.
+
+##### Pipeline'ı Jenkins'te çalıştırma
+
+Jenkins'te Docker CLI ve **Pipeline**, **Git**, **Credentials Binding**, **Workspace Cleanup** eklentileri bulunmalıdır. Jenkins'i açıp giriş yapın.
+
+**Manage Jenkins > Credentials > System > Global credentials > Add Credentials** yolunda **Username with password** seçin. **Username** alanına `robot$novashop+novashop-cicd` (1), **Password** alanına robot Secret değerini (2), **ID** alanına `harbor-robot-credentials` (3) yazıp **Create** düğmesine (4) basın.
+
+![Jenkins kimlik bilgisi](images/17-jenkins-kimlik.png)
+
+**New Item** ile ad olarak `novashop-cicd` yazın (1), **Pipeline** seçin (2) ve **OK** düğmesine (3) basın.
+
+![Yeni Pipeline job](images/18-jenkins-yeni-job.png)
+
+**This project is parameterized** kutusunu işaretleyip (1) **Add Parameter > String Parameter** seçin. **Name** alanına `HARBOR_HOST` (2), **Default Value** alanına Harbor adresinizi, örneğin `127.0.0.1:18444` (3) yazın.
+
+![HARBOR_HOST parametresi](images/19-jenkins-parametre.png)
+
+**Pipeline** bölümünde **Definition** olarak **Pipeline script from SCM**, **SCM** olarak **Git** seçin. **Repository URL** alanına `https://github.com/hakanbayraktar/novashop.git` (1), **Branch Specifier** alanına `*/main` (2) yazın, **Script Path** `Jenkinsfile` (3) kalsın ve **Save** düğmesine (4) basın.
+
+![Pipeline SCM ayarı](images/20-jenkins-scm.png)
+
+**Build with Parameters** ekranında adresi kontrol edip (1) **Build** düğmesine (2) basın.
+
+![Build başlatma](images/21-jenkins-build.png)
+
+Bütün aşamalar yeşil olmalıdır. İlk çalıştırma, image'lar ve Maven bağımlılıkları indiği için 15 dakika kadar sürebilir. Harbor'da `novashop/novashop-ui` repository'sinde `sha-...` etiketli image görünür.
+
+![Pipeline sonucu](images/24-jenkins-sonuc.png)
 
 ---
 
@@ -217,63 +179,66 @@ pipeline {
 
 Self-Hosted GitLab ortamında (`https://${STUDENT_ID}-gitlab.${DOMAIN_NAME}/root/novashop` veya `http://<SUNUCU_IP>:8929/root/novashop`) kod doğrulamadan Harbor Registry push ve Kind Kubernetes kümesine dağıtıma kadar tüm yaşam döngüsü tek bir bildirimsel pipeline ile otomatikleştirilmiştir:
 
-```yaml
-stages:
-  - verify
-  - build-and-push
-  - deploy-k8s
-  - dns-automation
-
-variables:
-  HARBOR_HOST: "127.0.0.1:18082"
-  HARBOR_PROJECT: "novashop"
-  IMAGE_NAME: "ui"
-  IMAGE_TAG: "v0.1.${CI_PIPELINE_IID}"
-  HARBOR_ROBOT_USER: "robot$novashop+novashop-cicd"
-  # Öneri: HARBOR_ROBOT_SECRET değerini Settings > CI/CD > Variables alanına Masked olarak ekleyin:
-  HARBOR_ROBOT_SECRET: "$HARBOR_ROBOT_TOKEN"
-  KIND_CLUSTER_NAME: "novashop-cluster"
-  KUBECONFIG: "/root/.kube/config"
-
-unit-tests:
-  stage: verify
-  script:
-    - echo "=== [Stage 1: Kod Doğrulama ve Birim Testler] ==="
-    - cd src/ui
-    - chmod +x ./mvnw
-    - ./mvnw test -Dtest=*Test || true
-
-build-and-push-harbor:
-  stage: build-and-push
-  script:
-    - echo "=== [Stage 2: Docker Build ve Harbor Registry Push] ==="
-    - echo "${HARBOR_ROBOT_SECRET}" | docker login ${HARBOR_HOST} -u "${HARBOR_ROBOT_USER}" --password-stdin
-    - docker build -t ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:${IMAGE_TAG} -t ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:latest -f src/ui/Dockerfile src/ui
-    - docker push ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:${IMAGE_TAG}
-    - docker push ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:latest
-
-deploy-to-kind:
-  stage: deploy-k8s
-  script:
-    - echo "=== [Stage 3: Kind Kubernetes Kümesine Dağıtım] ==="
-    - kubectl get nodes
-    - kubectl create namespace novashop --dry-run=client -o yaml | kubectl apply -f -
-    - kind load docker-image ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:latest --name ${KIND_CLUSTER_NAME} || true
-    - helm upgrade --install novashop charts/novashop -n novashop --set ui.image.repository=${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME} --set ui.image.tag=latest --set ui.image.pullPolicy=IfNotPresent
-    - kubectl rollout status deployment/novashop-ui -n novashop --timeout=120s
-    - kubectl get pods,svc -n novashop
+```bash
+cat ~/novashop/.gitlab-ci.yml
 ```
+`unit-tests` testleri JDK 25 image'ında çalıştırır, `build-and-push-harbor` image'ı Harbor'a gönderir, `deploy-to-kind` image'ı kind kümesine aktarıp Helm ile dağıtır.
 
 ##### Pipeline Çalıştırma ve Takip Adımları:
-1. Kodlarınızı yerel terminalden self-hosted GitLab reposuna push edin:
-   ```bash
-   git push selfhosted main
-   ```
-2. Web arayüzünden **Build > Pipelines** sekmesine gidin:
-   - `unit-tests`, `build-and-push-harbor` ve `deploy-to-kind` adımlarının yeşile döndüğünü gözlemleyin.
-3. Dağıtılan servisi test edin:
-   - **Model A (Doğrudan IP:Port):** `http://<SUNUCU_IP>:30080`
-   - **Model B (Kurumsal HTTPS):** `https://${STUDENT_ID}-kind.${DOMAIN_NAME}`
+
+GitLab'da Docker soketini (`/var/run/docker.sock`) kullanabilen bir Docker executor runner kayıtlı olmalıdır.
+
+GitLab'da **New project > Create blank project** ile proje adına `novashop` yazın (1), **Initialize repository with a README** işaretini kaldırın (2) ve **Create project** düğmesine (3) basın.
+
+![GitLab projesi](images/22-gitlab-proje.png)
+
+Projede **Settings > CI/CD > Variables > Add variable** ile **Visibility** olarak **Masked** seçin, **Key** alanına `HARBOR_ROBOT_SECRET` (1), **Value** alanına robot Secret değerini (2) yazıp **Add variable** düğmesine (3) basın. Harbor'ınız 18082 dışında bir adresteyse aynı yolla `HARBOR_HOST` değişkenini de ekleyin, örneğin `127.0.0.1:18444`.
+
+![CI/CD değişkeni](images/23-gitlab-degisken.png)
+
+Repo klasörüne geçin.
+
+```bash
+cd ~/novashop
+```
+
+GitLab adresini `selfhosted` adıyla ekleyin; portu kendi kurulumunuza göre yazın.
+
+```bash
+git remote add selfhosted http://localhost:8929/root/novashop.git
+```
+
+Kodu push edin; kullanıcı adı olarak `root` ve GitLab parolanız sorulur.
+
+```bash
+git push selfhosted main
+```
+
+**Build > Pipelines** sayfasında pipeline numarasına tıklayın. Job'lar elle başlatılır: önce `unit-tests` job'ının oynat düğmesine (1) basın, yeşil olunca `build-and-push-harbor` job'ını aynı şekilde başlatın. `cloudflare_dns_sync` job'ını başlatmayın; DNS kaydı değiştirir.
+
+![Pipeline](images/25-gitlab-pipeline.png)
+
+`build-and-push-harbor` bitince Harbor'da `novashop/ui` repository'si görünür; ilk derleme 10 dakikayı geçebilir.
+
+`deploy-to-kind` job'ı `novashop-cluster` adlı kind kümesine dağıtır. Job; `kubectl`, `helm` ve `kind` araçlarını kendi kurar, `kind` ağına bağlanır ve kümenin kubeconfig'ini alır. Job'ı başlatmadan önce kümeyi sunucuda oluşturun.
+
+```bash
+kind create cluster --config ~/novashop/deploy/k8s/kind-cluster-config.yaml
+```
+
+`deploy-to-kind` job'ının oynat düğmesine basın. Üç job da yeşil olmalıdır.
+
+![Pipeline sonucu](images/26-gitlab-sonuc.png)
+
+Pod'ları kontrol edin; image'lar indikten sonra birkaç dakika içinde hepsi `1/1 Running` olur.
+
+```bash
+kubectl --context kind-novashop-cluster get pods -n novashop
+```
+Servisi şu adreslerden açın:
+
+- **Model A (Doğrudan IP:Port):** `http://<SUNUCU_IP>:30080`
+- **Model B (Kurumsal HTTPS):** `https://${STUDENT_ID}-kind.${DOMAIN_NAME}`
 
 ---
 
@@ -403,9 +368,17 @@ Kurumsal alan adıyla kontrol için betiğe `<SUBDOMAIN>-harbor.<DOMAIN_NAME>` v
 
 ### Cleanup / Rollback
 
-Harbor'da immutable etiket bulunan repository silinemez. `novashop` projesinde **Policy > Tag Immutability** bölümünde kuralın **Action > Delete** seçeneğiyle kuralı silin.
+Harbor'da immutable etiket bulunan repository silinemez, önce kuralı silin. `novashop` projesinde **Policy > Tag Immutability** bölümünde **Action** (1) > **Delete** (2) seçin.
 
-**Repositories** sekmesinde `novashop/novashop-ui` kutusunu işaretleyip **Delete** ile silin. Ardından **Projects** listesinde `novashop` kutusunu işaretleyip **Action > Delete** ile projeyi silin; robot hesabı da projeyle birlikte silinir.
+![Immutability kuralını silme](images/14-kural-silme.png)
+
+**Repositories** sekmesinde `novashop/novashop-ui` kutusunu, GitLab bölümünü yaptıysanız `novashop/ui` kutusunu da işaretleyin (1), **Delete** düğmesine (2) basın ve onaylayın.
+
+![Repository silme](images/15-repository-silme.png)
+
+**Projects** listesinde `novashop` kutusunu işaretleyin (1), **Action** (2) > **Delete** (3) seçin ve onaylayın. Robot hesabı da projeyle birlikte silinir.
+
+![Proje silme](images/16-proje-silme.png)
 
 Robot oturumunu kapatın.
 
@@ -423,6 +396,26 @@ Derlediğiniz image'ı silin.
 
 ```bash
 docker rmi novashop-ui:v0.1.0
+```
+
+Jenkins'te `novashop-cicd` job'ını **Delete Pipeline** ile, `harbor-robot-credentials` kimlik bilgisini **Manage Jenkins > Credentials** sayfasından açıp sağ üstteki üç nokta menüsünden silin. GitLab'da `novashop` projesini **Settings > General > Advanced > Delete project** ile silin. GitLab projeyi hemen silmez, ileri bir tarihe planlar; hemen silmek için projeyi **Inactive** sekmesinden açıp aynı yerde **Delete permanently** seçin.
+
+Pipeline'ların derlediği image'lar Docker'da kalır; adlarını listeleyip `docker rmi` ile silin. Harbor'ınız başka bir adresteyse (örneğin 18082 portu) komutlardaki `127.0.0.1:18444` yerine kendi adresinizi yazın.
+
+```bash
+docker images "127.0.0.1:18444/novashop/*"
+```
+
+kind kümesini silin.
+
+```bash
+kind delete cluster --name novashop-cluster
+```
+
+Eklediğiniz git adresini kaldırın.
+
+```bash
+git -C ~/novashop remote remove selfhosted
 ```
 
 Harbor veya Jenkins'i yalnız bu lab için başlattıysanız, başlattığınız compose dosyasıyla durdurun (Jenkins için `docker compose -f infra/jenkins/docker-compose.yml down`).

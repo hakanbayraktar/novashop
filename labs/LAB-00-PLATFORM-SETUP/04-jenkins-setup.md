@@ -109,6 +109,10 @@ https://student100-jenkins.devopsatolyesi.com
 3. Eklenti kurulumu bittiğinde ilk yönetici kullanıcı bilgilerinizi (kullanıcı adı, şifre, e-posta) oluşturun.
 4. **Save and Finish** butonuna basarak Jenkins paneline erişin.
 
+Sonraki girişlerde kullanıcı adınızı (1) ve parolanızı (2) yazıp **Sign in** düğmesine (3) basın.
+
+![Jenkins giriş ekranı](images/04-jenkins-giris.png)
+
 ---
 
 ### Adım 6: Docker İletişimini Doğrulama

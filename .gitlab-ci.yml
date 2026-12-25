@@ -28,13 +28,15 @@ variables:
   HARBOR_PROJECT: "novashop"
   IMAGE_NAME: "ui"
   IMAGE_TAG: "v0.1.${CI_PIPELINE_IID}"
-  HARBOR_ROBOT_USER: "robot$novashop+novashop-cicd"
+  HARBOR_ROBOT_USER: "robot$$novashop+novashop-cicd"
   # HARBOR_ROBOT_SECRET: GitLab CI/CD Variables (Settings > CI/CD > Variables) uzerinden saglanmalidir
   KIND_CLUSTER_NAME: "novashop-cluster"
+  KIND_VERSION: "v0.33.0"
   KUBECONFIG: "/root/.kube/config"
 
 unit-tests:
   stage: verify
+  image: public.ecr.aws/docker/library/eclipse-temurin:25-jdk
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web"'
       when: always
@@ -43,7 +45,7 @@ unit-tests:
     - echo "Stage 1 - Kod Dogrulama ve Birim Testler"
     - cd src/ui
     - chmod +x ./mvnw
-    - ./mvnw test -DskipTests=true || true
+    - ./mvnw test -B
     - echo "Birim testler ve kod dogrulamasi tamamlandi"
 
 build-and-push-harbor:
@@ -73,13 +75,21 @@ deploy-to-kind:
       when: always
     - when: manual
   allow_failure: true
+  before_script:
+    - apk add --no-cache curl kubectl helm
+    - curl -fsSLo /usr/local/bin/kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+    - chmod +x /usr/local/bin/kind
+    # Job container'i kind agina baglanir; kubeconfig kumenin ic adresini kullanir
+    - docker network connect kind "$(docker ps -q --filter label=com.gitlab.gitlab-runner.job.id=${CI_JOB_ID} --filter label=com.gitlab.gitlab-runner.type=build)"
+    - mkdir -p /root/.kube
+    - kind get kubeconfig --name ${KIND_CLUSTER_NAME} --internal > ${KUBECONFIG}
   script:
     - echo "Stage 3 - Kind Kubernetes Kumesine Dagitim"
     - kubectl get nodes
     - kubectl create namespace novashop --dry-run=client -o yaml | kubectl apply -f -
-    - kind load docker-image ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:latest --name ${KIND_CLUSTER_NAME} || true
-    - helm upgrade --install novashop charts/novashop -n novashop --set ui.image.repository=${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME} --set ui.image.tag=latest --set ui.image.pullPolicy=IfNotPresent --set ui.service.type=ClusterIP
-    - kubectl rollout status deployment/novashop-ui -n novashop --timeout=120s
+    - kind load docker-image ${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME}:latest --name ${KIND_CLUSTER_NAME}
+    - helm upgrade --install novashop charts/novashop -n novashop --set ui.image.repository=${HARBOR_HOST}/${HARBOR_PROJECT}/${IMAGE_NAME} --set ui.image.tag=latest --set ui.image.pullPolicy=IfNotPresent
+    - kubectl rollout status deployment/novashop-ui -n novashop --timeout=300s
     - kubectl get pods,svc -n novashop
     - echo "NovaShop basariyla Kind Kubernetes kumesine dagitildi"
 
