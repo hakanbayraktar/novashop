@@ -44,7 +44,7 @@ spec:
     spec:
       containers:
         - name: logstash
-          image: docker.elastic.co/logstash/logstash:9.5.5
+          image: docker.elastic.co/logstash/logstash:9.6.0
           ports:
             - containerPort: 5044
               name: beats

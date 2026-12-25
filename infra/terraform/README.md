@@ -101,13 +101,13 @@ flowchart LR
 - **Otomatik Yapılanlar:**
   - `logging` ve `monitoring` namespace'lerini açar.
   - **Elastic Stack 9 (ELK 9):**
-    - Elasticsearch 9.5.5 (StatefulSet, single-node, 350m heap, Hard PodAntiAffinity).
-    - Logstash 9.5.5 (Beats pipeline, 180m heap, Elasticsearch çıktısı).
-    - Fluent Bit 3.2.4 (Her node'da DaemonSet, container loglarını toplar ve Logstash'e iletir).
-    - Kibana 9.5.5 (768m old-space-size, Elasticsearch bağlantısı, Hard PodAntiAffinity).
+    - Elasticsearch 9.6.0 (StatefulSet, single-node, 350m heap, Hard PodAntiAffinity).
+    - Logstash 9.6.0 (Beats pipeline, 180m heap, Elasticsearch çıktısı).
+    - Fluent Bit 5.2.2 (Her node'da DaemonSet, container loglarını toplar ve Logstash'e iletir).
+    - Kibana 9.6.0 (768m old-space-size, Elasticsearch bağlantısı, Hard PodAntiAffinity).
   - **Prometheus & Grafana:**
     - Prometheus (K8s node, cadvisor ve servis metriklerini toplar).
-    - Grafana 11.5.2 (Datasource'lar: Prometheus & Elasticsearch; Hazır Dashboard: `NovaShop — Microservices RED & Business Overview`).
+    - Grafana 13.4.1 (Datasource'lar: Prometheus & Elasticsearch; Hazır Dashboard: `NovaShop — Microservices RED & Business Overview`).
   - **Paylaşımlı ALB Ingress:** Tüm izleme araçlarını tek bir ALB arkasında toplar.
   - **Cloudflare DNS Senkronizasyonu:** Cloudflare APIv4 kullanarak aşağıdaki CNAME kayıtlarını otomatik oluşturur ve günceller:
     - `novashop1.devopsatolyesi.com` ➔ NovaShop Mağaza

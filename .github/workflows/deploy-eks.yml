@@ -35,16 +35,16 @@ jobs:
       CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID || vars.CLOUDFLARE_ZONE_ID }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Birim testleri
         working-directory: src/ui
         run: ./mvnw test -B
       - name: AWS access key kimlik doğrulaması
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -62,7 +62,7 @@ jobs:
             --tag "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" src/ui
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
       - name: kubectl ve Helm kur
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
       - name: EKS kubeconfig oluştur
         run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
       - name: AWS Load Balancer Controller kontrol et / kur

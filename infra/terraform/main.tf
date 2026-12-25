@@ -38,7 +38,7 @@ module "vpc" {
 
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
-  version = "21.26.0"
+  version = "21.31.0"
 
   name               = local.name
   kubernetes_version = var.kubernetes_version
@@ -107,7 +107,7 @@ resource "aws_ecr_repository" "ui" {
 # AWS publishes the controller policy; pin the version so a Terraform apply
 # cannot silently obtain a changed permission set.
 data "http" "aws_load_balancer_controller_policy" {
-  url = "https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v2.14.1/docs/install/iam_policy.json"
+  url = "https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v3.8.0/docs/install/iam_policy.json"
 }
 
 resource "aws_iam_policy" "aws_load_balancer_controller" {

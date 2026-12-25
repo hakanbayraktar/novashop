@@ -32,11 +32,11 @@ jobs:
       TF_VAR_aws_region: ${{ vars.AWS_REGION }}
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
       - name: AWS access key kimlik doğrulaması
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -61,7 +61,7 @@ jobs:
         run: terraform apply -auto-approve tfplan
       - name: kubectl ve Helm kur
         if: inputs.action == 'apply'
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
       - name: EKS kubeconfig oluştur
         if: inputs.action == 'apply'
         run: aws eks update-kubeconfig --region "${{ vars.AWS_REGION }}" --name "${{ vars.EKS_CLUSTER_NAME || 'novashop-training' }}"

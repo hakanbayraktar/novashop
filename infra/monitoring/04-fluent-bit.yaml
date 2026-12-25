@@ -101,7 +101,7 @@ spec:
       serviceAccountName: fluent-bit
       containers:
         - name: fluent-bit
-          image: fluent/fluent-bit:3.2.4
+          image: fluent/fluent-bit:5.2.2
           volumeMounts:
             - name: varlog
               mountPath: /var/log
