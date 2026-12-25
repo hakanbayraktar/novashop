@@ -68,6 +68,12 @@ aws sts get-caller-identity
 cp terraform.tfvars.example terraform.tfvars
 ```
 
+SSH (22) yalnız kendi IP adresinize açılır. IP adresinizi dosyaya yazın:
+
+```bash
+sed -i "s|SIZIN_IP|$(curl -s https://checkip.amazonaws.com)|" terraform.tfvars
+```
+
 ### 4. S3 tfstate Bucket ve SSH Key Pair Oluşturun (ÖNEMLİ)
 Terraform S3 backend kullanmaktadır. Bu nedenle başlamadan önce AWS hesap numaranıza özel bir bucket ve EC2 için SSH key pair oluşturulmalıdır:
 

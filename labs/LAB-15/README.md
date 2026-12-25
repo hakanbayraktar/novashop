@@ -482,14 +482,10 @@ aws acm delete-certificate --region us-east-1 --certificate-arn $(aws acm list-c
 
 Cloudflare'de **DNS > Records** sayfasından `novashop1`, `elk1`, `grafana1`, `prometheus1` kayıtlarını ve `acm-validations.aws` adresini gösteren doğrulama kaydını silin. **API Tokens** sayfasında token'ı da silin.
 
-State bucket'ında sürümleme açık olduğu için önce bütün sürümleri silin:
+State bucket'ında sürümleme açık olduğu için önce bütün sürümleri ve silme işaretlerini (delete marker) silin:
 
 ```bash
-aws s3api delete-objects --bucket $TF_STATE_BUCKET --delete "$(aws s3api list-object-versions --bucket $TF_STATE_BUCKET --output json --query '{Objects: Versions[].{Key:Key,VersionId:VersionId}}')"
-```
-
-```bash
-aws s3api delete-objects --bucket $TF_STATE_BUCKET --delete "$(aws s3api list-object-versions --bucket $TF_STATE_BUCKET --output json --query '{Objects: DeleteMarkers[].{Key:Key,VersionId:VersionId}}')"
+aws s3api delete-objects --bucket $TF_STATE_BUCKET --delete "$(aws s3api list-object-versions --bucket $TF_STATE_BUCKET --output json --query '{Objects: [Versions,DeleteMarkers][][].{Key:Key,VersionId:VersionId}}')"
 ```
 
 ```bash

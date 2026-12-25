@@ -459,6 +459,7 @@ ec2_public_dns = "ec2-100-53-xx-xx.compute-1.amazonaws.com"
 ec2_public_ip = "100.53.xx.xx"
 health_check_url = "http://100.53.xx.xx/healthz"
 rds_endpoint = "novashop-tf-db.cxxxx.us-east-1.rds.amazonaws.com:3306"
+ssh_login_command = "ssh -i ~/.ssh/novashop-key.pem ubuntu@100.53.xx.xx"
 storefront_url = "http://100.53.xx.xx/"
 vpc_id = "vpc-0123456789abcdef"
 ```
