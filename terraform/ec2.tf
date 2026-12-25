@@ -4,7 +4,7 @@ data "aws_ami" "ubuntu" {
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-*"]
   }
 
   filter {
@@ -40,6 +40,7 @@ resource "aws_instance" "web" {
                   listen 80 default_server;
                   listen [::]:80 default_server;
                   server_name _;
+                  charset utf-8;
 
                   location = /healthz {
                       access_log off;

@@ -21,8 +21,8 @@ variable "security_group_id" {
 
 variable "instance_type" {
   type        = string
-  description = "EC2 sunucu donanım tipi (Java 21 / Spring Boot için t3.medium önerilir)"
-  default     = "t3.medium"
+  description = "EC2 sunucu donanım tipi (bu labda yalnız Nginx çalışır)"
+  default     = "t3.micro"
 }
 
 variable "key_name" {

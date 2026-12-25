@@ -16,8 +16,8 @@ variable "security_group_id" {
 
 variable "db_instance_class" {
   type        = string
-  description = "RDS MySQL sunucu sınıfı (Kararlı çalışma için db.t3.small önerilir, minimum db.t3.micro)"
-  default     = "db.t3.small"
+  description = "RDS MySQL sunucu sınıfı"
+  default     = "db.t3.micro"
 }
 
 variable "db_name" {

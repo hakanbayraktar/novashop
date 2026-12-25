@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # NovaShop EC2 Başlatma Betiği (User Data)
-# Ubuntu 22.04 LTS üzerinde Docker Engine ve Docker Compose Plugin Kurulumu
+# Ubuntu 26.04 LTS üzerinde Docker Engine ve Docker Compose Plugin Kurulumu
 # ==============================================================================
 set -e
 export DEBIAN_FRONTEND=noninteractive

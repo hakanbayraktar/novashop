@@ -80,6 +80,11 @@ if [ ! -f "terraform.tfvars" ]; then
     echo "▶ 4. 'terraform.tfvars' şablondan kopyalanıyor..."
     cp terraform.tfvars.example terraform.tfvars
 fi
+# SSH (22) yalnız bu makinenin genel IP adresine açılır
+if grep -q "SIZIN_IP" terraform.tfvars; then
+    MY_IP=$(curl -s https://checkip.amazonaws.com)
+    sed -i.bak "s|SIZIN_IP|${MY_IP}|" terraform.tfvars && rm -f terraform.tfvars.bak
+fi
 
 # 5. Terraform Init (Dinamik Backend Yapılandırması)
 echo "▶ 5. Terraform S3 Backend ile başlatılıyor (init)..."

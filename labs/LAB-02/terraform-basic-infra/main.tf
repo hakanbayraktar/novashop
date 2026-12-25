@@ -19,7 +19,7 @@ module "security" {
   my_ip        = var.my_ip
 }
 
-# 3. Veritabanı Modülü (RDS MySQL 8.0, Subnet Group, Private Network)
+# 3. Veritabanı Modülü (RDS MySQL 8.4, Subnet Group, Private Network)
 module "rds" {
   source            = "./modules/rds"
   project_name      = var.project_name
@@ -31,7 +31,7 @@ module "rds" {
   db_password       = var.db_password
 }
 
-# 4. İşlem (Compute) Modülü (Ubuntu 22.04 LTS, Nginx, Cloud-Init, /healthz)
+# 4. İşlem (Compute) Modülü (Ubuntu 26.04 LTS, Nginx, Cloud-Init, /healthz)
 module "ec2" {
   source            = "./modules/ec2"
   project_name      = var.project_name

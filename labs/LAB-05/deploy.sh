@@ -20,10 +20,16 @@ if [ ! -f "$COMPOSE_FILE" ]; then
 fi
 
 echo "=== 1. Mevcut Stabil İmajı Tespit Etme ==="
-CURRENT_IMAGE=$(grep -oE "image: .*novashop-ui:[^ \"']+" "$COMPOSE_FILE" | awk '{print $2}' || true)
-if [ -z "$CURRENT_IMAGE" ] || [ "$CURRENT_IMAGE" = "novashop-ui:latest" ]; then
+CURRENT_IMAGE=$(docker inspect novashop-ui --format '{{.Config.Image}}' 2>/dev/null || true)
+if [ -z "$CURRENT_IMAGE" ]; then
     CURRENT_IMAGE="public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2"
 fi
+
+# Compose dosyasında yalnız ui servisinin image satırını değiştirir
+set_ui_image() {
+    sed -i.bak -E "/^  ui:/,/container_name:/ s|^([[:space:]]*image:).*|\1 $1|" "$COMPOSE_FILE"
+    rm -f "${COMPOSE_FILE}.bak"
+}
 echo "Mevcut stabil imaj: $CURRENT_IMAGE"
 
 echo "=== 2. Yeni İmajı Docker Hub'dan Çekme ==="
@@ -31,8 +37,7 @@ echo "İmaj indiriliyor: $NEW_IMAGE"
 docker pull "$NEW_IMAGE"
 
 echo "=== 3. $COMPOSE_FILE Güncelleniyor ==="
-sed -i.bak -E "s|image: .*novashop-ui:[^ \"']+|image: ${NEW_IMAGE}|g" "$COMPOSE_FILE"
-rm -f "${COMPOSE_FILE}.bak" 2>/dev/null || true
+set_ui_image "$NEW_IMAGE"
 
 echo "=== 4. Konteynerler Başlatılıyor ==="
 docker compose -f "$COMPOSE_FILE" up -d
@@ -53,9 +58,8 @@ done
 if [ "$SUCCESS" -ne 1 ]; then
     echo "❌ HATA: Sağlık kontrolü başarısız oldu! Otomatik Rollback başlatılıyor..." >&2
     echo "Önceki stabil sürüme dönülüyor: $CURRENT_IMAGE"
-    sed -i.bak -E "s|image: .*novashop-ui:[^ \"']+|image: ${CURRENT_IMAGE}|g" "$COMPOSE_FILE"
-    rm -f "${COMPOSE_FILE}.bak" 2>/dev/null || true
-    docker compose -f "$COMPOSE_FILE" up -d ui
+    set_ui_image "$CURRENT_IMAGE"
+    docker compose -f "$COMPOSE_FILE" up -d --wait ui
     echo "✅ Rollback tamamlandı: $CURRENT_IMAGE yeniden devrede."
     exit 1
 fi

@@ -11,8 +11,8 @@
 Bu laboratuvarda, karmaşık AWS ECR ve IAM OIDC süreçleri yerine modern endüstri standardı olan **Docker Hub** ve **GitHub Actions** kullanarak uçtan uca tam otomatik bir CI/CD altyapısı kuracaksınız.
 
 Süreç iki temel iş akışından (workflow) oluşur:
-1. **Altyapı İş Akışı (`01-infra-ec2.yml`):** GitHub Actions üzerinden tek tıkla AWS üzerinde bir EC2 Ubuntu sunucusu oluşturur ve sunucuya otomatik olarak **Docker Engine** ile **Docker Compose** eklentilerini kurar.
-2. **Dağıtım İş Akışı (`02-deploy.yml`):** Koda yapılan her commit'te NovaShop UI servisini test eder, imajı derleyip **Docker Hub** kayıt defterine gönderir, ardından EC2 sunucusuna SSH ile bağlanarak Docker Compose ile yeni sürümü devreye alır ve sağlık kontrolünü doğrular.
+1. **Altyapı İş Akışı (`infra-ec2.yml`):** GitHub Actions üzerinden tek tıkla AWS üzerinde bir EC2 Ubuntu sunucusu oluşturur ve sunucuya otomatik olarak **Docker Engine** ile **Docker Compose** eklentilerini kurar.
+2. **Dağıtım İş Akışı (`deploy.yml`):** Koda yapılan her commit'te NovaShop UI servisini test eder, imajı derleyip **Docker Hub** kayıt defterine gönderir, ardından EC2 sunucusuna SSH ile bağlanarak Docker Compose ile yeni sürümü devreye alır ve sağlık kontrolünü doğrular.
 
 ---
 
@@ -103,8 +103,9 @@ Sunucuyu AWS konsolunda elle kurmak yerine depoda hazır bulunan **`01 - AWS EC2
 
 **İş Akışı Arka Planda Neler Yapar?**
 - `novashop-web-sg` adında güvenlik grubu oluşturup **22 (SSH)**, **80 (HTTP)**, **443 (HTTPS)** ve **8888 (UI)** portlarını açar.
-- `novashop-key` adında bir SSH Key Pair oluşturur.
-- Ubuntu 22.04 LTS sunucusunu başlatır; `user_data` betiği ile sunucu açılırken **Docker Engine**, **Docker Compose Plugin**, **git** ve **curl** paketlerini otomatik kurar.
+- `novashop-key` adında bir SSH Key Pair oluşturur. LAB-02'den kalan aynı adlı anahtar varsa onu kullanır ve artifact üretmez; `EC2_SSH_KEY` için `~/.ssh/novashop-key.pem` dosyanızı kullanın.
+- SSH (22), GitHub runner IP adresleri sabit olmadığı için herkese açıktır. Lab bitince Cleanup adımını mutlaka uygulayın.
+- Ubuntu 26.04 LTS sunucusunu başlatır; `user_data` betiği ile sunucu açılırken **Docker Engine**, **Docker Compose Plugin**, **git** ve **curl** paketlerini otomatik kurar.
 - Sunucu hazır olduğunda `Public IP` adresini ekrana yazdırır ve SSH anahtarını artifact olarak sunar.
 
 ---
@@ -134,7 +135,7 @@ NovaShop UI mikroservisini derleyip EC2'ye otomatik dağıtmak için:
 1. **Build & Push:**
    - Java 21 ile birim testleri koşar (`./mvnw test`).
    - Docker Hub'da oturum açar.
-   - İmajı `${DOCKERHUB_USERNAME}/novashop-ui:<COMMIT_SHA>` ve `latest` etiketleriyle derleyip Docker Hub'a yükler.
+   - İmajı `${DOCKERHUB_USERNAME}/novashop-ui:<COMMIT_SHA>` etiketiyle derleyip Docker Hub'a yükler.
 2. **Deploy to EC2:**
    - Appleboy SSH action ile EC2 sunucusuna bağlanır.
    - Yeni imajı Docker Hub'dan çeker (`docker pull`).
@@ -159,12 +160,12 @@ curl -s "http://${EC2_HOST}:8888/actuator/health"
 
 ```bash
 # 2. UI Mağaza Ön Yüzü Kontrolü
-curl -s -I "http://${EC2_HOST}:8888/"
+curl -s -I -H "Accept: text/html" "http://${EC2_HOST}:8888/"
 ```
 *Beklenen çıktı:*
 ```text
 HTTP/1.1 200 OK
-Content-Type: text/html;charset=UTF-8
+Content-Type: text/html
 ```
 
 Tarayıcınızda `http://<EC2_HOST>:8888/` adresini açtığınızda NovaShop vitrin sayfasının canlı çalıştığını görebilirsiniz.
@@ -176,12 +177,15 @@ Tarayıcınızda `http://<EC2_HOST>:8888/` adresini açtığınızda NovaShop vi
 Sistemin dağıtım hatasında otomatik olarak önceki stabil sürüme döndüğünü test etmek için EC2 sunucusunda kasıtlı olarak hatalı bir imaj dağıtımını simüle edin:
 
 ```bash
+# Yerel terminalde: betikleri sunucuya kopyalayın (repo kök dizininden)
+scp -i ~/.ssh/novashop-key.pem labs/LAB-05/deploy.sh labs/LAB-05/rollback.sh ubuntu@<EC2_HOST>:novashop-deploy/
+
 # EC2 sunucunuza bağlanın
 ssh -i ~/.ssh/novashop-key.pem ubuntu@<EC2_HOST>
 cd ~/novashop-deploy
 
 # Kasıtlı olarak /actuator/health vermeyen hatalı bir imaj ile deploy tetikleyin:
-./deploy.sh "alpine:latest"
+./deploy.sh "alpine:3.22"
 ```
 
 *Beklenen çıktı:*

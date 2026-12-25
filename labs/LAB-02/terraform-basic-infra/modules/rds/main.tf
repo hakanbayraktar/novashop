@@ -15,7 +15,7 @@ resource "aws_db_subnet_group" "this" {
 resource "aws_db_instance" "this" {
   identifier             = "${var.project_name}-db"
   engine                 = "mysql"
-  engine_version         = "8.0"
+  engine_version         = "8.4"
   instance_class         = var.db_instance_class
   allocated_storage      = 20
   storage_type           = "gp3"
