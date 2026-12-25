@@ -228,10 +228,10 @@ Spring servislerinde p95 gecikme (Duration, saniye):
 histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[1m])))
 ```
 
-Catalog'da p95 gecikme:
+Catalog histogram üretmez; ortalama gecikme (saniye):
 
 ```promql
-histogram_quantile(0.95, sum by (le) (rate(gin_request_duration_seconds_bucket[1m])))
+sum(rate(gin_request_duration_seconds_sum[1m])) / sum(rate(gin_request_duration_seconds_count[1m]))
 ```
 
 Host CPU kullanımı yüzdesi (USE - Utilization):
@@ -251,7 +251,7 @@ node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100
 Grafana adresini yazdırın:
 
 ```bash
-echo "https://$(hostname)-grafana.devopsatolyesi.com"
+echo "https://$(hostname -s)-grafana.devopsatolyesi.com"
 ```
 
 Kullanıcı adı `admin`; parolayı `.env` dosyasından okuyun:
@@ -260,12 +260,20 @@ Kullanıcı adı `admin`; parolayı `.env` dosyasından okuyun:
 grep '^GRAFANA_ADMIN_PASSWORD=' .env | cut -d= -f2
 ```
 
+Giriş ekranında kullanıcı adına `admin` (1), **Password** alanına parolayı (2) yazıp **Log in** (3) deyin:
+
+![Grafana girişi](images/00-grafana-giris.png)
+
 #### 6.1 Hazır panolar
 
 Panolar provisioning ile otomatik yüklenir, içe aktarma gerekmez. Sol menüden **Dashboards**'a tıklayın:
 
 - **NovaShop** klasörü: `NovaShop — Microservices RED & Business Overview`, `NovaShop — Docker Containers & Host Overview`, `JVM (Micrometer)`
 - **NovaShop Alerts** klasörü: `NovaShop — Alerting & Health Center`
+
+Klasörler **NovaShop** (1) ve **NovaShop Alerts** (2):
+
+![Hazır panolar](images/00b-hazir-panolar.png)
 
 #### 6.2 grafana.com'dan ID ile pano içe aktarma
 
@@ -279,17 +287,17 @@ grafana.com'da topluluğun paylaştığı binlerce hazır pano vardır; her biri
 
 1. **Dashboards > New > Import**'a tıklayın. **Find and import dashboards** kutusuna ID'yi (1), ör. `12900`, yazıp **Load**'a (2) basın.
 
-   ![Pano ID](images/20-import-id.png){width=75%}
+   ![Pano ID](images/20-import-id.png)
 
 2. **Prometheus** kutusunda (3) veri kaynağını seçip **Import**'a (4) basın. `1860` veri kaynağını pano içinden seçtiği için bu kutu çıkmaz; doğrudan **Import**'a basın.
 
-   ![Import seçenekleri](images/21-import-options.png){width=75%}
+   ![Import seçenekleri](images/21-import-options.png)
 
 3. Pano açılır. Üstteki açılır menülerle (Instance, Application gibi) servis seçebilirsiniz.
 
-   ![SpringBoot APM Dashboard](images/22-springboot-apm.png){width=75%}
+   ![SpringBoot APM Dashboard](images/22-springboot-apm.png)
 
-   ![Node Exporter Full](images/23-node-exporter-full.png){width=75%}
+   ![Node Exporter Full](images/23-node-exporter-full.png)
 
 Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No data` görünüyorsa pano, bu labın metriklerinde olmayan bir etiket bekliyordur; ör. `14282` (cAdvisor exporter) bu yüzden boş gelir.
 
@@ -299,11 +307,11 @@ Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No dat
 
 1. **Dashboards > New > New dashboard**'a, ardından **+ Add visualization**'a (1) tıklayın.
 
-   ![Add visualization](images/01-add-visualization.png){width=75%}
+   ![Add visualization](images/01-add-visualization.png)
 
 2. **Select data source** penceresinde **Prometheus**'u (2) seçin. Panel düzenleme ekranı açılır.
 
-   ![Prometheus seçimi](images/02-datasource.png){width=75%}
+   ![Prometheus seçimi](images/02-datasource.png)
 
 **Panel 1: istek hızı (Time series)**
 
@@ -316,13 +324,13 @@ Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No dat
 4. Sorgunun altındaki **Options**'ı açın; **Legend** menüsünde **Custom**'ı seçip `{{job}}` yazın (5). Çizgiler `novashop-cart`, `novashop-orders` gibi servis adlarıyla etiketlenir.
 5. Sağ paneldeki **Title** alanına (6) `Mikroservis İstek Hızları (RPS)` yazın ve sağ üstte **Apply**'a (7) basın.
 
-   ![Panel 1](images/03-panel1.png){width=75%}
+   ![Panel 1](images/03-panel1.png)
 
 **Panel 2: başarılı istek sayısı (Stat)**
 
 6. Pano ekranında üstteki **Add**'e (1), ardından **Visualization**'a (2) tıklayın.
 
-   ![Add > Visualization](images/04-add-visualization-menu.png){width=75%}
+   ![Add > Visualization](images/04-add-visualization-menu.png)
 
 7. **Code** moduna geçip sorguyu yapıştırın:
 
@@ -332,9 +340,9 @@ Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No dat
 
 8. Sağ üstteki panel türü menüsüne (`Time series` yazar) tıklayın (1) ve listeden **Stat**'ı (2) seçin. **Title** `Toplam Başarılı İstek (2xx)`, sonra **Apply**.
 
-   ![Panel türü menüsü](images/05-panel2-picker.png){width=75%}
+   ![Panel türü menüsü](images/05-panel2-picker.png)
 
-   ![Stat seçimi](images/06-panel2-stat.png){width=75%}
+   ![Stat seçimi](images/06-panel2-stat.png)
 
 **Panel 3: CPU kullanımı (Gauge)**
 
@@ -346,21 +354,21 @@ Topluluk panoları belirli etiket adlarına göre yazılır. Bir panelde `No dat
 
 10. Değerin `%` ile gösterilmesi için birimini ayarlayın. Sağ paneldeki **Search options** kutusuna `Unit` yazın (1); altında **Unit** alanı ve **Choose** yazan bir menü kalır. **Choose**'a tıklayın, açılan listede **Misc**'in (2) üzerine gelin ve sağda açılan listeden **Percent (0-100)**'ü (3) seçin.
 
-    ![Unit seçimi](images/07-panel3-unit.png){width=75%}
+    ![Unit seçimi](images/07-panel3-unit.png)
 
 11. **Search options** kutusuna `Thresholds` yazın (4). Varsayılan `80` eşiği kırmızıdır: rengine tıklayıp sarı yapın, **+ Add threshold** (5) ile `90` ekleyip kırmızı yapın. Sonra **Apply**.
 
-    ![Thresholds](images/08-panel3-thresholds.png){width=75%}
+    ![Thresholds](images/08-panel3-thresholds.png)
 
 **Panoyu kaydetme**
 
 12. Üst çubuktaki disket simgesine, **Save dashboard**'a (1) tıklayın.
 
-    ![Save dashboard](images/09-dashboard.png){width=75%}
+    ![Save dashboard](images/09-dashboard.png)
 
 13. **Title** alanına `NovaShop Canlı İzleme` yazın (2) ve **Save**'e (3) basın.
 
-    ![Kaydetme](images/10-save.png){width=75%}
+    ![Kaydetme](images/10-save.png)
 
 <details>
 <summary><strong>Pano <code>New dashboard</code> adıyla kaydedildiyse adını değiştirme</strong></summary>
@@ -369,12 +377,12 @@ Grafana adı yalnız ilk kayıtta sorar; sonradan pano ayarlarından değiştiri
 
 1. Panoyu açın, üst çubuktaki dişli simgesine, **Dashboard settings**'e (1) tıklayın.
 
-   ![Dashboard settings](images/11-settings-gear.png){width=75%}
+   ![Dashboard settings](images/11-settings-gear.png)
 
 2. **General** sekmesindeki **Title** alanına (2) `NovaShop Canlı İzleme` yazın.
 3. Sağ üstte **Save dashboard**'a (3), açılan pencerede **Save**'e basın.
 
-   ![Title değiştirme](images/12-settings-title.png){width=75%}
+   ![Title değiştirme](images/12-settings-title.png)
 
 </details>
 
@@ -384,7 +392,7 @@ Spring servislerinde 5xx oranı %5'i geçerse alarm verir. Grafana kuralı her d
 
 1. Sol menüden **Alerting > Alert rules**'u açın ve **+ New alert rule**'a (1) tıklayın.
 
-   ![New alert rule](images/13-new-alert-rule.png){width=75%}
+   ![New alert rule](images/13-new-alert-rule.png)
 
 2. **1. Enter alert rule name** bölümündeki **Name** alanına `NovaShopHighErrorRateAlert` yazın (2).
 3. **2. Define query and alert condition** bölümünde sorgu A'nın sağındaki **Code**'a (3) tıklayın ve sorguyu kutuya (4) yapıştırın:
@@ -393,27 +401,27 @@ Spring servislerinde 5xx oranı %5'i geçerse alarm verir. Grafana kuralı her d
    sum(rate(http_server_requests_seconds_count{status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count[1m])) * 100
    ```
 
-   ![Ad ve sorgu](images/14-alert-name-query.png){width=75%}
+   ![Ad ve sorgu](images/14-alert-name-query.png)
 
 4. Aşağıdaki **Expressions** kısmında **C Threshold** kutusunda **IS ABOVE** değerini `0`'dan `5`'e çevirin (5).
 
-   ![Threshold](images/15-alert-threshold.png){width=75%}
+   ![Threshold](images/15-alert-threshold.png)
 
 5. **3. Set evaluation behavior** bölümünde:
    - **Folder** yanındaki **+ New folder**'a tıklayıp `NovaShop Manual Alerts` adını verin, **Create**'e basın (6).
    - **Evaluation group** yanındaki **+ New evaluation group**'a tıklayın. Açılan pencerede ad `ecommerce-errors` (7), aralık `1m` (8) yazıp **Create**'e basın.
 
-   ![Evaluation group](images/16-alert-group-dialog.png){width=75%}
+   ![Evaluation group](images/16-alert-group-dialog.png)
 
-   ![Folder ve group](images/17-alert-folder-group.png){width=75%}
+   ![Folder ve group](images/17-alert-folder-group.png)
 
 6. Sayfanın sağ üstündeki **Save rule and exit**'e (9) basın.
 
-   ![Save rule and exit](images/18-alert-save.png){width=75%}
+   ![Save rule and exit](images/18-alert-save.png)
 
 7. Kural **Alert rules** listesinde `NovaShop Manual Alerts > ecommerce-errors` altında görünür; 5xx oranı %5'in altındayken durumu `Normal`'dır.
 
-   ![Kural listede](images/19-alert-list.png){width=75%}
+   ![Kural listede](images/19-alert-list.png)
 
 ### 7. SLO ve hata bütçesi
 
@@ -429,34 +437,34 @@ SLO %99.9 ise hata bütçesi %0.1'dir: 1000 isteğin en çok 1'i 5xx olabilir.
 
    a. Sağdaki **Search options** kutusuna `Unit` yazın (1). Altında yalnız **Unit** alanı kalır; **Choose** menüsüne tıklayın (2).
 
-   ![Unit: arama](images/33-unit-1-search.png){width=75%}
+   ![Unit: arama](images/33-unit-1-search.png)
 
    b. Birim kategorileri listelenir. **Misc**'in üzerine gelin (3); sağda yeni bir liste açılır.
 
-   ![Unit: Misc](images/34-unit-2-misc.png){width=75%}
+   ![Unit: Misc](images/34-unit-2-misc.png)
 
    c. Sağdaki listeden **Percent (0-100)**'ü seçin (4). `Percent (0.0-1.0)` 0-1 arası değerler içindir, onu seçmeyin.
 
-   ![Unit: Percent](images/35-unit-3-percent.png){width=75%}
+   ![Unit: Percent](images/35-unit-3-percent.png)
 
    d. **Unit** alanında `Percent (0-100)` yazar (5) ve kadrandaki değer `%` ile gösterilir.
 
-   ![Unit: sonuç](images/36-unit-4-result.png){width=75%}
+   ![Unit: sonuç](images/36-unit-4-result.png)
 3. **Search options** kutusuna `Min` yazın (1) ve **Min** alanına `98` girin (2). Kadran 98-100 aralığını gösterir; böylece %99 ile %99.9 arasındaki fark görünür olur.
 
-   ![Min](images/24-slo-min.png){width=75%}
+   ![Min](images/24-slo-min.png)
 
 4. **Search options** kutusuna `Max` yazın (3) ve **Max** alanına `100` girin (4).
 
-   ![Max](images/25-slo-max.png){width=75%}
+   ![Max](images/25-slo-max.png)
 
 5. **Search options** kutusuna `Thresholds` yazın (5). Varsayılan `80` değerini `99` yapıp rengine tıklayın ve sarıyı seçin (7). **+ Add threshold** ile eklenen satırı `99.9` yapıp yeşil seçin (6). **Base** rengini kırmızı yapın (8). **Apply** ile panoya dönüp panoyu kaydedin.
 
-   ![Thresholds](images/26-slo-thresholds.png){width=75%}
+   ![Thresholds](images/26-slo-thresholds.png)
 
 6. Hata yokken kadran %100 ve yeşildir:
 
-   ![SLO önce](images/27-slo-before.png){width=75%}
+   ![SLO önce](images/27-slo-before.png)
 
 UI'nın `/utility/status/500` endpoint'i her çağrıda gerçek HTTP 500 döner. 200 adet 500 hatası üreterek hata bütçesini tüketin:
 
@@ -472,7 +480,7 @@ curl -s 'http://localhost:19090/api/v1/query' --data-urlencode 'query=sum(http_s
 
 Bir dakika içinde `SLO - Başarı Oranı` kadranı %99.9'un altına düşer ve sarıya döner: hata bütçesi tükenmiştir.
 
-![SLO sonra](images/28-slo-after.png){width=75%}
+![SLO sonra](images/28-slo-after.png)
 
 6.4'teki alarm bu sırada yalnız `Pending` olur ve bir dakika sonra `Normal`'e döner. Alarm kuralının **Pending period** değeri `5m`'dir: koşul 5 dakika kesintisiz sürmeden alarm `Firing` olmaz. Kısa bir hata patlaması alarm üretmez; gerçek ortamda da istenen budur.
 
@@ -484,7 +492,7 @@ end=$((SECONDS+390)); while [ $SECONDS -lt $end ]; do curl -s -o /dev/null http:
 
 Komut çalışırken **Alerting > Alert rules** sayfasında kural önce `Pending`, yaklaşık 5 dakika sonra `Firing` olur:
 
-![Alarm Firing](images/29-slo-alert-firing.png){width=75%}
+![Alarm Firing](images/29-slo-alert-firing.png)
 
 ### 8. Dağıtık izler (OTel Collector ve Jaeger)
 
@@ -512,15 +520,15 @@ pkill -f "16686:127.0.0.1:16686"
 
 1. Tarayıcıda http://localhost:16686 adresini açın. **Service** menüsünden `novashop-ui`'yi seçin (1) ve **Find Traces**'e (2) tıklayın.
 
-   ![Jaeger arama](images/30-jaeger-search.png){width=75%}
+   ![Jaeger arama](images/30-jaeger-search.png)
 
 2. Sağda son izler listelenir. Üstteki grafikte her nokta bir izdir; yukarıdakiler yavaş, kırmızılar hatalı isteklerdir. Listeden bir ize (3) tıklayın; `2 Errors` etiketli izler hata içerir.
 
-   ![İz listesi](images/31-jaeger-results.png){width=75%}
+   ![İz listesi](images/31-jaeger-results.png)
 
 3. İz, şelale (waterfall) görünümünde açılır (4). Her satır bir servistir; çubuğun uzunluğu o serviste harcanan süreyi gösterir. Örnekte `POST /order/submit` isteği 338 ms sürmüş; bunun 113 ms'si `novashop-checkout`'ta, 77 ms'si veritabanı yazmasında geçmiştir.
 
-   ![İz ayrıntısı](images/32-jaeger-trace.png){width=75%}
+   ![İz ayrıntısı](images/32-jaeger-trace.png)
 
 ### 9. Otomatik doğrulama
 

@@ -2,7 +2,7 @@
 
 | Seviye | Profil / Araçlar | Açık Portlar |
 |---|---|---|
-| Orta - İleri | GitLab CE, Jenkins, Harbor OCI Registry, Docker | 18929 (GitLab), 18080 (Jenkins), 18444 / 18082 (Harbor) |
+| Orta - İleri | GitLab CE, Jenkins, Harbor OCI Registry, Docker | 8929 (GitLab), 18080 (Jenkins), 18444 / 18082 (Harbor) |
 
 ---
 
@@ -93,30 +93,41 @@ graph TD
 
 #### 1. Harbor Konteyner Kayıt Defterinde Proje Yapılandırması
 
-Harbor web arayüzüne veya REST API'sine bağlanarak NovaShop projesini oluşturun:
+Harbor web arayüzünü açın, kullanıcı adını (1) ve parolayı (2) yazıp **Log In** düğmesine (3) basın.
 
-1. **Proje Oluşturma:**
-   - Proje Adı: `novashop`
-   - Erişim Türü: `Private` (Yalnızca yetkili hesaplar erişebilir).
-2. **Değiştirilemez Etiket (Immutable Tag) Kuralı:**
-   - **Administration > Projects > novashop > Tag Immutability** sekmesine gidin.
-   - Kural: `v*` ve `sha-*` desenli etiketlerin yeniden yazılmasını engelleyin.
-   - Bu kural, aynı versiyon etiketiyle farklı/zararlı bir imaj yüklenmesini (Image Poisoning / Tampering) tamamen engeller.
-3. **Zafiyet Taraması (Scan on Push):**
-   - **Configuration > Automatically scan images on push** seçeneğini etkinleştirin.
+![Harbor giriş ekranı](images/01-harbor-giris.png)
+
+**Projects > New Project** ile proje adına `novashop` yazın (1), **Public** kutusunu boş bırakın (2, proje Private olur) ve **OK** düğmesine (3) basın.
+
+![Yeni proje](images/02-yeni-proje.png)
+
+Proje listesinden `novashop` projesine girin. **Policy** sekmesinde (1) **Tag Immutability** bölümünü (2) açıp **Add Rule** düğmesine (3) basın.
+
+![Tag Immutability sekmesi](images/03-immutability-sekmesi.png)
+
+**Tags** satırındaki `**` yerine `v*,sha-*` yazın (1) ve **Add** düğmesine (2) basın. Bu kural aynı sürüm etiketiyle farklı bir image yüklenmesini engeller.
+
+![Immutability kuralı](images/04-immutability-kurali.png)
+
+Projenin **Configuration** sekmesinde (1) **Automatically scan images on push** kutusunu işaretleyin (2) ve sayfanın altındaki **Save** düğmesine basın.
+
+![Otomatik zafiyet taraması](images/05-otomatik-tarama.png)
 
 ---
 
 #### 2. En Az Ayrıcalıklı Robot Hesabı (Robot Account) Tanımlama
 
-Pipeline için insan kullanıcı yerine sınırlı yetkiye sahip bir sistem robot hesabı üretin:
+Pipeline için insan kullanıcı yerine yalnız bu projeye yetkili bir robot hesabı üretin. `novashop` projesinde **Robot Accounts > New Robot Account** yolunu izleyin. **Name** alanına `novashop-cicd` (1), **Expiration time** alanına `30` yazın (2) ve **Next** düğmesine (3) basın.
 
-```bash
-# Harbor arayüzünden: novashop > Robot Accounts > New Robot Account
-# İsim: novashop-cicd
-# İzinler: Push, Pull, Read (novashop projesiyle sınırlı)
-```
-Üretilen `<ROBOT_NAME>` ve `<ROBOT_SECRET>` değerlerini güvenli olarak not edin.
+![Robot hesabı bilgileri](images/06-robot-bilgi.png)
+
+**Repository** satırında **Pull**, **Push** ve **Read** kutularını işaretleyin (1), **Finish** düğmesine (2) basın.
+
+![Robot hesabı izinleri](images/07-robot-izinleri.png)
+
+Hesabın adı `robot$novashop+novashop-cicd` olur. **Secret** değerini (1) sağındaki kopyalama simgesiyle alıp güvenli bir yere kaydedin; bu ekran bir daha açılmaz.
+
+![Robot hesabı secret](images/08-robot-secret.png)
 
 ---
 
@@ -268,30 +279,72 @@ deploy-to-kind:
 
 #### 5. Değiştirilemez Etiket (Immutable Tag) Korumasını Test Etme
 
-Harbor üzerinde aynı etiketle ikinci kez imaj yüklemeye çalışarak sistemin imajın üzerine yazılmasını engellediğini doğrulayın:
+Harbor üzerinde aynı etiketle ikinci kez farklı bir image yüklenemediğini doğrulayın. Komutlardaki `127.0.0.1:18444` adresi, Harbor'ın aynı sunucuda çalıştığı kuruluma göredir; Harbor'ınız 18082 portundaysa onu yazın.
+
+Repo klasörüne geçin.
 
 ```bash
-# İlk push başarılı olur:
-docker push <HARBOR_URL>/novashop/novashop-ui:v0.1.0
+cd ~/novashop
+```
 
-# Farklı bir imajı aynı etiketle tekrar push etmeyi deneyin (örneğin alpine imajı):
-docker pull alpine:latest
-docker tag alpine:latest <HARBOR_URL>/novashop/novashop-ui:v0.1.0
-docker push <HARBOR_URL>/novashop/novashop-ui:v0.1.0
+UI image'ını derleyin (LAB-03 veya LAB-06'dan duruyorsa kısa sürer).
+
+```bash
+docker build -t novashop-ui:v0.1.0 src/ui
 ```
-*Beklenen çıktı:*
+
+Robot hesabıyla giriş yapın; parola sorulduğunda Secret değerini yapıştırın. `Login Succeeded` görülür.
+
+```bash
+docker login 127.0.0.1:18444 -u 'robot$novashop+novashop-cicd'
+```
+
+Image'ı Harbor adresiyle etiketleyin.
+
+```bash
+docker tag novashop-ui:v0.1.0 127.0.0.1:18444/novashop/novashop-ui:v0.1.0
+```
+
+İlk push başarılı olur.
+
+```bash
+docker push 127.0.0.1:18444/novashop/novashop-ui:v0.1.0
+```
+
+Farklı bir image indirin.
+
+```bash
+docker pull alpine:3.22
+```
+
+Onu aynı etiketle etiketleyin.
+
+```bash
+docker tag alpine:3.22 127.0.0.1:18444/novashop/novashop-ui:v0.1.0
+```
+
+Tekrar push edin.
+
+```bash
+docker push 127.0.0.1:18444/novashop/novashop-ui:v0.1.0
+```
+*Beklenen çıktının son satırı:*
 ```text
-error from registry: Failed to process request due to 'ui:v0.1.0' configured as immutable.
+error from registry: Failed to process request due to 'novashop-ui:v0.1.0' configured as immutable.
 ```
-Bu hata, üretim ortamlarında versiyon karmaşasını ve kötü niyetli kod enjeksiyonunu kesin olarak önler.
+Bu hata, üretim ortamlarında sürüm karmaşasını ve etiketin sonradan değiştirilmesini önler.
 
 ---
 
 #### 6. Harbor Zafiyet Raporunu İnceleme
 
-1. Harbor konsolunda **novashop > Repositories > novashop-ui** sayfasına girin.
-2. `sha-...` veya `v0.1.0` etiketli imajın yanındaki **Vulnerabilities** sütununu inceleyin.
-3. Trivy tarayıcısının `Total`, `Critical`, `High`, `Medium` ve `Low` seviyeli CVE bulgularını listelediğini ve imajın güvenlik durumunu raporladığını teyit edin.
+`novashop` projesinin **Repositories** sekmesinde (1) `novashop/novashop-ui` satırına (2) tıklayın.
+
+![Repositories sekmesi](images/09-repositories.png)
+
+**Vulnerabilities** sütunu (1) toplam ve düzeltilebilir CVE sayısını gösterir; tarama sürerken birkaç dakika bekleyin. CVE listesi için image digest'ine (2) tıklayın. `Critical`, `High`, `Medium` ve `Low` seviyeli bulgular listelenir.
+
+![Zafiyet sütunu](images/10-zafiyet-sutunu.png)
 
 ---
 
@@ -300,18 +353,20 @@ Bu hata, üretim ortamlarında versiyon karmaşasını ve kötü niyetli kod enj
 CI/CD pipeline dosyalarını ve Harbor Registry erişilebilirliğini otomatik test betiği ile doğrulayın:
 
 ```bash
-# Model A: Yerel Harbor Kontrolü (Varsayılan)
-bash scripts/verify/verify-lab-07.sh
-
-# Model B: Kurumsal Domain ile Kontrol
-bash scripts/verify/verify-lab-07.sh <SUBDOMAIN>-harbor.<DOMAIN_NAME>
+# Harbor'ınız 18082 portundaysa adres vermeyin; 18444 ise adresi yazın
+bash scripts/verify/verify-lab-07.sh 127.0.0.1:18444
 ```
+Kurumsal alan adıyla kontrol için betiğe `<SUBDOMAIN>-harbor.<DOMAIN_NAME>` verin.
+
 *Beklenen çıktı:*
 ```text
 === [LAB-07] Kurumsal CI/CD ve Harbor Doğrulama Başlatılıyor ===
-✅ Pipeline tanım dosyası mevcut.
-2. Harbor canlı servis kontrolü yapılıyor: harbor.novashop.local:8443
+✅ Jenkinsfile bildirimsel pipeline tanımı mevcut.
+✅ .gitlab-ci.yml GitLab CI pipeline tanımı mevcut.
+✅ GitHub Actions iş akışları mevcut.
+2. Harbor canlı servis kontrolü yapılıyor: http://127.0.0.1:18444
 ✅ Harbor API ping başarılı (pong).
+✅ Harbor genel sağlık durumu: healthy.
 === [LAB-07] Kurumsal CI/CD Doğrulama Tamamlandı ===
 ```
 
@@ -348,21 +403,44 @@ bash scripts/verify/verify-lab-07.sh <SUBDOMAIN>-harbor.<DOMAIN_NAME>
 
 ### Cleanup / Rollback
 
+Harbor'da immutable etiket bulunan repository silinemez. `novashop` projesinde **Policy > Tag Immutability** bölümünde kuralın **Action > Delete** seçeneğiyle kuralı silin.
+
+**Repositories** sekmesinde `novashop/novashop-ui` kutusunu işaretleyip **Delete** ile silin. Ardından **Projects** listesinde `novashop` kutusunu işaretleyip **Action > Delete** ile projeyi silin; robot hesabı da projeyle birlikte silinir.
+
+Robot oturumunu kapatın.
+
 ```bash
-# 1. CI/CD konteynerlerini durdurun
-docker compose -f deploy/cicd/docker-compose.cicd.yml down -v
-
-# 2. LAB-07 için oluşturulmuş yerel test imajlarını temizleyin (hedefli temizlik)
-docker rmi 127.0.0.1:18082/novashop/ui:v0.1.0 127.0.0.1:18082/novashop/ui:latest 2>/dev/null || true
-
-# 3. Harbor robot hesabı oturumunu sonlandırın
-docker logout 127.0.0.1:18082 2>/dev/null || true
+docker logout 127.0.0.1:18444
 ```
+
+Bu labda kullanılan yerel image etiketini silin.
+
+```bash
+docker rmi 127.0.0.1:18444/novashop/novashop-ui:v0.1.0
+```
+
+Derlediğiniz image'ı silin.
+
+```bash
+docker rmi novashop-ui:v0.1.0
+```
+
+Harbor veya Jenkins'i yalnız bu lab için başlattıysanız, başlattığınız compose dosyasıyla durdurun (Jenkins için `docker compose -f infra/jenkins/docker-compose.yml down`).
 
 ---
 
 ### Pratik Uygulama Görevi
 
-1. Harbor üzerinde `novashop` projesine bir **Tag Retention Rule (Etiket Saklama Kuralı)** tanımlayın:
-   - "Son yüklenen en güncel 5 imajı sakla, 5'ten eski imajları haftalık olarak otomatik sil".
-2. Kuralın simülasyonunu (Dry Run) çalıştırıp doğru imajları hedeflediğini doğrulayın.
+1. `novashop` projesinde **Policy > Tag Retention > Add Rule** ile bir saklama kuralı tanımlayın: **retain the most recently pushed # artifacts** (1), sayı `5` (2), **Add** (3).
+
+![Saklama kuralı](images/11-retention-kurali.png)
+
+2. **Schedule > Edit** ile **Weekly** seçin (1) ve **Save** düğmesine (2) basıp çıkan uyarıda **OK** deyin. Sonra **Dry Run** düğmesine (3) basın.
+
+![Zamanlama](images/12-retention-zamanlama.png)
+
+3. **Dry Run** (1) hiçbir şeyi silmez. Listedeki çalışmayı açıp **Retained/Total** sütununda (2) kaç artifact'in saklanacağını kontrol edin.
+
+![Dry Run sonucu](images/13-retention-dry-run.png)
+
+Temizlik adımlarını görevden sonra yapın.

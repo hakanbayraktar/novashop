@@ -41,6 +41,8 @@ spec:
               value: "in-memory"
             - name: SERVER_TOMCAT_ACCESSLOG_ENABLED
               value: "true"
+            - name: MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS
+              value: "true"
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=75.0"
           livenessProbe:

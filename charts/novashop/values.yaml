@@ -62,6 +62,8 @@ ui:
     ENDPOINTS_ORDERS: "http://novashop-orders:8080"
     ENDPOINTS_CHECKOUT: "http://novashop-checkout:8080"
     JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
+    # p95/p99 sorguları için histogram bucket üretir
+    MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
 
 # 2. Catalog Mikroservisi (Go Gin)
 catalog:

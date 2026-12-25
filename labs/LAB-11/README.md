@@ -135,18 +135,24 @@ until curl -fsS http://localhost:9200/_cluster/health >/dev/null 2>&1; do sleep 
 curl -s http://localhost:9200 | jq -r .version.number
 ```
 
-Kibana'nın tamamen açılmasını bekleyin (1-2 dk), `hazır` yazınca adresini yazdırıp tarayıcıda açın. Kibana açılırken sayfayı açarsanız tarayıcı eksik eklenti listesi alır ve `Definition of plugin ... not found` hatası görünür. Parola sorulmaz; karşılama ekranında **Explore on my own**'a tıklayın:
+Kibana'nın tamamen açılmasını bekleyin (1-5 dk), `hazır` yazınca adresini yazdırıp tarayıcıda açın. Kibana açılırken sayfayı açarsanız tarayıcı eksik eklenti listesi alır ve `Definition of plugin ... not found` hatası görünür. Parola sorulmaz; karşılama ekranında **Explore on my own** (1)'a tıklayın:
 
 ```bash
 until curl -s http://localhost:15601/api/status | grep -q '"level":"available"'; do sleep 3; done; echo hazır
-echo "https://$(hostname)-kibana.devopsatolyesi.com"
+echo "https://$(hostname -s)-kibana.devopsatolyesi.com"
 ```
+
+![Karşılama ekranı](images/00-explore-on-my-own.png)
 
 ### 2. Index template tanımlama
 
 Index template, adı bir desene uyan her yeni index'e baştan uygulanacak ayarları ve alan türlerini (mapping) tanımlar. Fluent Bit her gün yeni bir index (`novashop-k8s-2026.11.20` gibi) açtığı için ayarlar index'e tek tek değil, template ile verilir.
 
-Kibana'da **Management > Dev Tools**'u açın, aşağıdaki isteği yapıştırıp ▶ ile çalıştırın:
+Kibana'da sol üstteki menüyü (1) açın, **Management** altındaki **Dev Tools** (2)'a tıklayın:
+
+![Dev Tools menüsü](images/01-dev-tools-menu.png)
+
+Aşağıdaki isteği sol bölüme (1) yapıştırıp ▶ (2) ile çalıştırın; yanıt sağda (3) görünür:
 
 ```http
 PUT _index_template/novashop-lab-logs-v1
@@ -177,6 +183,8 @@ PUT _index_template/novashop-lab-logs-v1
 ```
 
 Yanıt `"acknowledged": true` olmalıdır.
+
+![Index template](images/02-index-template.png)
 
 - `number_of_replicas: 0`: replica shard, primary'den farklı bir node'a yerleşmek zorundadır. Tek node'da yeri olmadığı için atanmaz ve cluster `yellow` olur; 0 replica ile `green` olur.
 - `keyword` alanlar (`service`, `level`, `log_source`, `trace_id`) tam eşleşme, filtre ve gruplama için kullanılır; KQL `level: "ERROR"` ve Lens grupları bunları kullanır.
@@ -337,7 +345,7 @@ bash scripts/setup-elasticsearch-indices.sh localhost:9200 --reset-today
 
 ### 5. Elasticsearch API: belge ekleme, arama, mapping
 
-Kibana **Dev Tools**'ta çalışın. `novashop-demo` index'ine bir hata kaydı ekleyin; index yoksa otomatik açılır. `refresh=true` belgeyi hemen aranabilir yapar; yanıtta `"result": "created"` görünür:
+Kibana **Dev Tools**'ta çalışın; her istekte isteği yazın (1), ▶ (2) ile çalıştırın, yanıtı (3) okuyun. `novashop-demo` index'ine bir hata kaydı ekleyin; index yoksa otomatik açılır. `refresh=true` belgeyi hemen aranabilir yapar; yanıtta `"result": "created"` görünür:
 
 ```http
 POST novashop-demo/_doc?refresh=true
@@ -351,17 +359,23 @@ POST novashop-demo/_doc?refresh=true
 }
 ```
 
+![Belge ekleme](images/03-devtools-belge-ekle.png)
+
 Kaydı arayın; `hits.total.value` 1 olur:
 
 ```http
 GET novashop-demo/_search?q=level:ERROR
 ```
 
+![Arama sonucu](images/04-devtools-arama.png)
+
 Elasticsearch'ün oluşturduğu mapping'e bakın:
 
 ```http
 GET novashop-demo/_mapping
 ```
+
+![Mapping](images/05-devtools-mapping.png)
 
 `novashop-demo` adı template desenlerine uymaz; alan türlerini Elasticsearch ilk değerden tahmin eder. Metin alanları (`service`, `level`) `text` olur ve altında `service.keyword` gibi bir `keyword` alanı açılır. Template'li `novashop-*` index'lerinde ise `service` doğrudan `keyword`'dür. Karşılaştırmak için:
 
@@ -373,7 +387,21 @@ GET novashop-k8s-*/_mapping/field/service
 
 Kibana'nın hazır örnek verisi, kendi panonuzu kurmadan önce hazır bir panoyu incelemenizi sağlar.
 
-Kibana ana sayfası > **Add sample data** > **Sample eCommerce orders** > **Add data**; ardından **View data** ile `[eCommerce] Revenue Dashboard` açılır.
+Kibana ana sayfasında **Try sample data** (1)'ya tıklayın:
+
+![Try sample data](images/06-sample-data-link.png)
+
+**Other sample data sets** (2)'i açın:
+
+![Other sample data sets](images/07-sample-data-diger.png)
+
+**Sample eCommerce orders** kartında **Add data** (3)'ya tıklayın:
+
+![Add data](images/08-sample-data-add.png)
+
+Yükleme bitince **View data** (4) > **Dashboard** (5) seçin; `[eCommerce] Revenue Dashboard` açılır:
+
+![View data](images/09-sample-data-view.png)
 
 <details>
 <summary><strong>Aynı işi betikle yapmak</strong></summary>
@@ -390,9 +418,17 @@ bash scripts/load-kibana-sample-data.sh
 
 Data view, Kibana'ya hangi index'lerin okunacağını ve zaman alanını söyler; Discover ve panolar data view üzerinden çalışır.
 
-1. **Management > Stack Management > Kibana > Data Views**'a tıklayın.
-2. **Create data view**: **Name** `NovaShop — Tüm Loglar`, **Index pattern** `novashop-*`, **Timestamp field** `@timestamp`.
-3. **Save data view to Kibana**.
+**Management > Stack Management** sayfasında **Data Views** (1)'a tıklayın:
+
+![Data Views](images/10-stack-management-data-views.png)
+
+**Create data view** (2)'ya tıklayın:
+
+![Create data view](images/11-data-view-olustur.png)
+
+**Name** (3) alanına `NovaShop — Tüm Loglar`, **Index pattern** (4) alanına `novashop-*` yazın, **Timestamp field** (5) `@timestamp` olsun, **Save data view to Kibana** (6)'ya tıklayın:
+
+![Data view formu](images/12-data-view-form.png)
 
 Adım 9'daki hazır pano `novashop-all` kimlikli data view'ı kullanır. Betik onu ve kaynak bazlı dört data view'ı (`novashop-docker-*`, `novashop-k8s-*`, `novashop-jenkins-*`, `novashop-ubuntu-*`) kurar:
 
@@ -402,7 +438,19 @@ bash scripts/setup-kibana-dataviews.sh
 
 ### 8. Discover ve KQL
 
-**Analytics > Discover**'ı açın, sol üstten `NovaShop — Tüm Loglar` data view'ını seçin, zaman aralığını **Last 1 hour** yapın. Arama çubuğuna yazılacak örnek KQL sorguları:
+**Analytics > Discover**'ı açın. Sol üstteki data view adına (1) tıklayıp `NovaShop — Tüm Loglar` (2) seçin:
+
+![Data view seçimi](images/13-discover-data-view.png)
+
+Takvim simgesine (3) tıklayıp **Last 1 hour** (4) seçin:
+
+![Zaman aralığı](images/14-discover-zaman.png)
+
+Sorguyu arama çubuğuna (5) yazıp Enter'a basın ya da yenile düğmesine (6) tıklayın:
+
+![KQL sorgusu](images/15-discover-kql.png)
+
+Örnek KQL sorguları:
 
 | Amaç | KQL |
 |---|---|
@@ -427,6 +475,10 @@ curl -s 'http://localhost:9200/novashop-*/_search?size=1&sort=@timestamp:desc&q=
 trace_id: "<TRACE_ID>"
 ```
 
+Arama çubuğuna (1) yazın:
+
+![Trace-ID araması](images/16-discover-trace.png)
+
 Aynı sorgu terminalden:
 
 ```bash
@@ -438,18 +490,45 @@ curl -s "http://localhost:9200/novashop-*/_search?size=20&sort=@timestamp:asc&q=
 
 #### 9.1 Lens ile sıfırdan pano
 
-1. **Analytics > Dashboards > Create dashboard > Create visualization**'a tıklayın; veri kaynağı `NovaShop — Tüm Loglar`.
-2. **Panel 1 (Metric):** sağdaki listeden **Records**'u ortaya sürükleyin. **Save and return**.
-3. **Panel 2 (Donut):** `service` alanını ortaya sürükleyin, grafik tipi **Donut**. **Save and return**.
-4. **Panel 3 (Hata trendi):** arama çubuğuna `level: "ERROR"`; yatay eksen `@timestamp`, dikey eksen **Records**, tip **Bar**. **Save and return**.
-5. **Panel 4 (Jenkins aşamaları, simülasyon):** arama çubuğuna `log_source: "jenkins_cicd"`; yatay eksen `stage.keyword`, dikey eksen **Records**. **Save and return**.
-6. Sağ üstte **Save**: `NovaShop — Canlı Operasyon Panosu`.
+**Analytics > Dashboards > Create dashboard** ile boş pano açın. Zaman aralığını **Last 1 hour** yapın ve **Create visualization** (1)'a tıklayın:
 
-Log tabanlı başarı oranı (SLI) için yeni bir **Metric** panelinde **Formula** alanına yazın; hatasız log satırlarının yüzdesini verir:
+![Create visualization](images/17-pano-olustur.png)
+
+**Panel 1 (Metric):** data view `NovaShop — Tüm Loglar` (2) olsun. Grafik tipi menüsünü (3) açıp `Metric` arayın ve seçin (4):
+
+![Metric tipi](images/18-lens-metric-sec.png)
+
+**Records** alanının (5) yanındaki `+` simgesine tıklayın (ya da ortaya sürükleyin), **Save and return** (6):
+
+![Panel 1](images/19-panel1-metric.png)
+
+Yeni panel için yine **Create visualization** (1):
+
+![Yeni panel](images/20-pano-yeni-panel.png)
+
+**Panel 2 (Donut):** `service` alanının (2) yanındaki `+` simgesine tıklayın, grafik tipini **Donut** (3) yapın, **Save and return** (4):
+
+![Panel 2](images/21-panel2-donut.png)
+
+**Panel 3 (Hata trendi):** arama çubuğuna `level: "ERROR"` yazın (1), `@timestamp` alanını ekleyin (2), tipi **Bar vertical** yapın (3), **Save and return** (4):
+
+![Panel 3](images/22-panel3-hata.png)
+
+**Panel 4 (Jenkins aşamaları, simülasyon):** arama çubuğuna `log_source: "jenkins_cicd"` (1), `stage.keyword` alanını ekleyin (2), **Save and return** (3):
+
+![Panel 4](images/23-panel4-jenkins.png)
+
+Sağ üstte **Save** (1), **Title** (2) alanına `NovaShop — Canlı Operasyon Panosu` yazın, **Save** (3):
+
+![Pano kaydetme](images/24-pano-kaydet.png)
+
+Log tabanlı başarı oranı (SLI) için yeni bir **Metric** panelinde **Primary metric**'e tıklayın, **Formula** (1) sekmesinde alana (2) aşağıdaki ifadeyi yazıp **Close** (3) deyin; hatasız log satırlarının yüzdesini verir:
 
 ```text
 (count() - count(kql='level: "ERROR"')) / count() * 100
 ```
+
+![Formula](images/25-formula.png)
 
 #### 9.2 Hazır panoyu içe aktarma
 
@@ -468,7 +547,7 @@ bash scripts/simulate-traffic.sh --burst 250 --log-multiplier 4 --ui-url http://
 Pano adresini yazdırın:
 
 ```bash
-echo "https://$(hostname)-kibana.devopsatolyesi.com/app/dashboards#/view/novashop-central-logging"
+echo "https://$(hostname -s)-kibana.devopsatolyesi.com/app/dashboards#/view/novashop-central-logging"
 ```
 
 İndeks, kaynak, servis, seviye ve son hataları özetleyen Markdown raporu üretin (dosya yolu çıktıda yazar):
@@ -488,6 +567,12 @@ bash scripts/verify/verify-lab-11.sh localhost:9200
 *Beklenen:* son satırda `=== [LAB-11] Merkezi Günlükleme Doğrulama Tamamlandı ===`.
 
 ## Temizlik
+
+Ürettiğiniz rapor dosyalarını silin:
+
+```bash
+rm -rf reports/lab-11
+```
 
 ELK container'larını ve Elasticsearch verisini (volume) silin:
 
