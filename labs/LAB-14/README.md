@@ -258,7 +258,7 @@ Kendi GitHub reponuza gönderin:
 git push origin main
 ```
 
-GitHub **Actions** sayfasında **NovaShop Amazon ECS Fargate CI/CD** akışını izleyin. Akış task definition JSON dosyalarını doğrular; dağıtım adımı simülasyondur, ECS servisini güncellemez. `AWS_ROLE_ARN` secret'ı tanımlı değilse AWS kimlik adımı hata gösterir, akış yine de devam eder.
+GitHub **Actions** sayfasında **NovaShop Amazon ECS Fargate CI/CD** akışını izleyin. Akış task definition JSON dosyalarını doğrular; dağıtım adımı simülasyondur, ECS servisini güncellemez. `AWS_ROLE_ARN` secret'ı tanımlı değilse AWS kimlik adımı birkaç kez dener ve hata yazar; akış yine de devam eder ve yaklaşık 1,5 dakikada yeşil biter.
 
 ---
 
