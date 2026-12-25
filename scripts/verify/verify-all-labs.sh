@@ -60,7 +60,7 @@ else
     run_test "verify-lab-10.sh" "LAB-10 Gözlemlenebilirlik ve Metrik Doğrulaması" --config-only
 fi
 run_test "verify-lab-11.sh" "LAB-11 Merkezi Günlükleme Doğrulaması"
-run_test "verify-lab-12.sh" "LAB-12 Terraform IaC Doğrulaması"
+run_test "verify-lab-12.sh" "LAB-12 İleri Terraform Doğrulaması"
 run_test "verify-lab-13.sh" "LAB-13 Kurumsal Amazon EKS Doğrulaması"
 run_test "verify-lab-14.sh" "LAB-14 Amazon ECS Fargate Doğrulaması"
 

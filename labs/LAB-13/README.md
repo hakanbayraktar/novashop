@@ -24,7 +24,7 @@ AWS üzerinde yönetilen kurumsal Kubernetes servisi olan Amazon EKS (Elastic Ku
 
 ### Ön koşullar
 
-- **Önceki Lablar:** [LAB-06](../LAB-06/README.md), [LAB-09](../LAB-09/README.md) ve [LAB-12](../LAB-12/README.md) tamamlanmış olmalıdır.
+- **Önceki Lablar:** [LAB-06](../LAB-06/README.md) ve [LAB-09](../LAB-09/README.md) tamamlanmış olmalıdır.
 - **Yüklü Araçlar:** `aws` CLI v2 (`aws configure` yapılmış), `kubectl` v1.36+, `helm` v3.12+. `eksctl` 1. adımda kurulur.
 - **AWS İzinleri:** EKS, CloudFormation, EC2, IAM, VPC oluşturma yetkileri.
 

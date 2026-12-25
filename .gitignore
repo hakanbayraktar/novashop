@@ -4,6 +4,7 @@
 *.tfstate*
 *.lock.hcl
 !infra/terraform/.terraform.lock.hcl
+!labs/LAB-12/.terraform.lock.hcl
 *.log
 .vscode
 reports

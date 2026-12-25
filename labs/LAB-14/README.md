@@ -29,7 +29,7 @@ NovaShop mikroservislerini sunucusuz (Serverless) konteyner altyapısı olan **A
 > [!NOTE]
 > Bu laboratuvar AWS Cloud ortamı kullanır. Yerel Kind veya Docker platformlarımız maliyetsiz çalışırken, bu lab için geçerli bir AWS hesabı ve IAM erişim yetkisi gerekmektedir.
 
-- **Önceki Lablar:** [LAB-01](../LAB-01/README.md), [LAB-03](../LAB-03/README.md) ve [LAB-12](../LAB-12/README.md) tamamlanmış olmalıdır.
+- **Önceki Lablar:** [LAB-01](../LAB-01/README.md) ve [LAB-03](../LAB-03/README.md) tamamlanmış olmalıdır. Terraform komutlarını ilk kez kullanacaksanız önce [LAB-02](../LAB-02/README.md) 2. bölümüne bakın.
 - **AWS Hesabı:** ECS, ALB, CloudWatch ve ECR izinlerine sahip AWS IAM kimliği.
 - **Yüklü Araçlar:** AWS CLI v2, Terraform v1.5+, `curl`, Git.
 
@@ -46,16 +46,11 @@ graph TD
             ALB -->|Target Group :8080<br/>Health: /actuator/health| TG[ALB Target Group<br/>novashop-ecs-ui-tg]
         end
 
-        subgraph Private / Public Subnets
+        subgraph ECS_Subnets [Public Subnets - 2 AZ]
             subgraph Amazon ECS Cluster: novashop-ecs-cluster
                 TG --> Task1[Fargate Task 1: novashop-ui<br/>0.5 vCPU / 1 GB RAM<br/>USER appuser:1000]
                 TG --> Task2[Fargate Task 2: novashop-ui<br/>0.5 vCPU / 1 GB RAM<br/>USER appuser:1000]
             end
-        end
-
-        subgraph Private Subnets
-            Task1 -.->|MySQL :3306| RDS[(Amazon RDS MySQL 8.0<br/>catalogdb<br/>Secrets Manager Şifreli)]
-            Task2 -.->|MySQL :3306| RDS
         end
     end
 
@@ -82,7 +77,7 @@ graph TD
 
 #### 1. Terraform ile ECS Fargate ve ALB Altyapısını Başlatma
 
-NovaShop projesinin `terraform/` dizinine geçin:
+Bu labın Terraform kodu repodaki `terraform/` dizinindedir; başka bir labdan kalan state ya da kaynak gerekmez. Dizine geçin:
 
 ```bash
 cd ~/novashop/terraform

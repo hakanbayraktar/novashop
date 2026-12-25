@@ -106,28 +106,28 @@ bash scripts/compose-starter.sh down
 ## Uygulama Modülleri ve Laboratuvarlar
 
 > [!NOTE]
-> **Modül Kapsamı:** Yanında **`*`** işareti bulunan laboratuvarlar **çekirdek (Core)** modüllerdir; yerel Docker ve Kind ortamlarında harici bulut gereksinimi olmadan çalışır. Diğer laboratuvarlar AWS ortamı gerektiren modüllerdir.
+> **Modül Kapsamı:** Yanında **`*`** işareti bulunan laboratuvarlar **çekirdek** lablardır. AWS hesabı gerektiren lablar tablonun **AWS** sütununda belirtilir; bazı çekirdek lablar da AWS ister.
 
 Tablodaki her bağlantı adım adım kurulum ve uygulama kılavuzunu içerir. Sağdaki komutlar yapılandırma ve çalışma durumunu doğrulamak için kullanılır.
 
-| Lab | Kapsanan Konu | Doğrulama Komutu |
-|---|---|---|
-| [LAB-00](labs/LAB-00-PLATFORM-SETUP/README.md) | Platform kurulumu: GitLab CE, Harbor, SonarQube, Jenkins ve Nginx SSL | Manuel kurulum rehberleri |
-| **[LAB-01*](labs/LAB-01/README.md)** | Git, branch, PR ve conflict çözümü | `bash scripts/verify/verify-lab-01.sh` |
-| [LAB-02](labs/LAB-02/README.md) | AWS 2-Tier altyapı: VPC, EC2 Web, Single-AZ RDS MySQL ve Terraform IaC | `bash scripts/verify/verify-lab-02.sh --config-only` |
-| **[LAB-03*](labs/LAB-03/README.md)** | Dockerfile, Docker CLI ve Compose | `bash scripts/compose-starter.sh up`; `bash scripts/verify/verify-lab-03.sh` |
-| [LAB-04](labs/LAB-04/README.md) | EC2 üzerinde 3-tier Compose, Nginx ve TLS | `bash scripts/compose-3tier.sh up`; `bash scripts/verify/verify-lab-04.sh` |
-| **[LAB-05*](labs/LAB-05/README.md)** | GitHub Actions, Docker Hub, EC2 ve rollback | `bash scripts/verify/verify-lab-05.sh` |
-| **[LAB-06*](labs/LAB-06/README.md)** | Kind, kubectl ve Helm | `bash scripts/setup-kind-cluster.sh`; `bash scripts/verify/verify-lab-06.sh` |
-| **[LAB-07*](labs/LAB-07/README.md)** | GitLab, Jenkins ve Harbor | `bash scripts/verify/verify-lab-07.sh` |
-| **[LAB-08*](labs/LAB-08/README.md)** | SonarQube, Trivy, Gitleaks ve SBOM | `bash scripts/generate-sbom.sh`; `bash scripts/verify/verify-lab-08.sh` |
-| **[LAB-09*](labs/LAB-09/README.md)** | Argo CD ve GitOps uzlaştırması | `bash scripts/verify/verify-lab-09.sh` |
-| **[LAB-10*](labs/LAB-10/README.md)** | Prometheus, Grafana, OTel, Jaeger ve Alertmanager | `bash scripts/compose-observability.sh up`; `bash scripts/verify/verify-lab-10.sh` |
-| **[LAB-11*](labs/LAB-11/README.md)** | Merkezi loglama (ELK Stack): Fluent Bit, Elasticsearch ve Kibana | `bash scripts/verify/verify-lab-11.sh` |
-| **[LAB-12*](labs/LAB-12/README.md)** | Terraform modülleri, remote S3 state ve DynamoDB locking | `bash scripts/verify/verify-lab-12.sh` |
-| [LAB-13](labs/LAB-13/README.md) | EKS, IRSA ve AWS Load Balancer Controller | `bash scripts/verify/verify-lab-13.sh` |
-| [LAB-14](labs/LAB-14/README.md) | ECS Fargate, ALB ve CI/CD | `bash scripts/verify/verify-lab-14.sh` |
-| **[LAB-15*](labs/LAB-15/README.md)** | Terraform EKS, ALB Ingress, ELK 9 & Prometheus/Grafana, Cloudflare DNS & GitHub Actions | `curl -sI http://novashop.devopsatolyesi.com` |
+| Lab | Yalnız bu labın öğrettiği | AWS | Doğrulama Komutu |
+|---|---|---|---|
+| [LAB-00](labs/LAB-00-PLATFORM-SETUP/README.md) | Sonraki lablarda kullanılan araçları kurmak: GitLab CE, Harbor, SonarQube, Jenkins, Nginx SSL | — | Manuel kurulum rehberleri |
+| **[LAB-01*](labs/LAB-01/README.md)** | Branch, Pull Request ve merge conflict çözümü | — | `bash scripts/verify/verify-lab-01.sh` |
+| [LAB-02](labs/LAB-02/README.md) | VPC, EC2 ve private RDS'i önce konsoldan, sonra temel Terraform ile kurmak | Gerekir | `bash scripts/verify/verify-lab-02.sh --config-only` |
+| **[LAB-03*](labs/LAB-03/README.md)** | Multi-stage Dockerfile, non-root image ve Compose yaşam döngüsü | — | `bash scripts/compose-starter.sh up`; `bash scripts/verify/verify-lab-03.sh` |
+| [LAB-04](labs/LAB-04/README.md) | EC2'ye elle Compose dağıtımı, private RDS bağlantısı, Nginx ve TLS | Gerekir | `bash scripts/compose-3tier.sh up`; `bash scripts/verify/verify-lab-04.sh` |
+| **[LAB-05*](labs/LAB-05/README.md)** | Otomatik dağıtım: test, Docker Hub'a push, EC2'ye deploy ve rollback | Gerekir | `bash scripts/verify/verify-lab-05.sh` |
+| **[LAB-06*](labs/LAB-06/README.md)** | Kind cluster, kubectl, probe'lar, Helm upgrade ve rollback | — | `bash scripts/setup-kind-cluster.sh`; `bash scripts/verify/verify-lab-06.sh` |
+| **[LAB-07*](labs/LAB-07/README.md)** | GitLab CI ve Jenkins pipeline'ı; Harbor robot hesabı ve immutable tag | — | `bash scripts/verify/verify-lab-07.sh` |
+| **[LAB-08*](labs/LAB-08/README.md)** | Güvenlik kapıları: SonarQube, Trivy, Gitleaks ve SBOM | — | `bash scripts/generate-sbom.sh`; `bash scripts/verify/verify-lab-08.sh` |
+| **[LAB-09*](labs/LAB-09/README.md)** | Argo CD ile uzlaştırma, self-healing ve `git revert` ile geri alma (yerel Kind) | — | `bash scripts/verify/verify-lab-09.sh` |
+| **[LAB-10*](labs/LAB-10/README.md)** | Metrik, alarm, SLO ve trace: Prometheus, Grafana, Alertmanager, OTel, Jaeger (yerelde) | — | `bash scripts/compose-observability.sh up`; `bash scripts/verify/verify-lab-10.sh` |
+| **[LAB-11*](labs/LAB-11/README.md)** | Log toplama ve arama: Fluent Bit, Elasticsearch, Kibana (yerelde) | — | `bash scripts/verify/verify-lab-11.sh` |
+| **[LAB-12*](labs/LAB-12/README.md)** | Registry modülü, sürüm sabitleme, S3 state kilidi, `import`, drift ve `moved` | Gerekir | `bash scripts/verify/verify-lab-12.sh` |
+| [LAB-13](labs/LAB-13/README.md) | `eksctl` ile EKS, IRSA, Argo CD ile dağıtım, ADOT ile X-Ray trace | Gerekir | `bash scripts/verify/verify-lab-13.sh` |
+| [LAB-14](labs/LAB-14/README.md) | Sunucusuz container: task definition, ECS service, ALB, CloudWatch Container Insights | Gerekir | `bash scripts/verify/verify-lab-14.sh` |
+| **[LAB-15*](labs/LAB-15/README.md)** | GitHub Actions içinden Terraform ile EKS ve bütün yığını (uygulama, ALB, izleme, log) kurup silmek | Gerekir | `curl -s http://$ALB/actuator/health` (`ALB` adresi LAB-15 9. adımda alınır) |
 
 Tüm yapılandırmaları hızlı ön kontrolden geçirmek için, servisler kapalıyken bile şu komut kullanılabilir:
 

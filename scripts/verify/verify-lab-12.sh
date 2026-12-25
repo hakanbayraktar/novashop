@@ -1,44 +1,43 @@
 #!/usr/bin/env bash
-# NovaShop — LAB-12 Terraform IaC Doğrulama Betiği
-set -e
+# NovaShop — LAB-12 İleri Terraform Doğrulama Betiği (AWS'ye bağlanmaz)
+set -euo pipefail
 
-TF_DIR="${1:-terraform}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+LAB_DIR="${1:-$REPO_ROOT/labs/LAB-12}"
 
-echo "=== [LAB-12] Terraform IaC Doğrulama Başlatılıyor ==="
-
-TARGET_DIR="$TF_DIR"
-if [ ! -d "$TARGET_DIR" ] && [ -d "$REPO_ROOT/$TF_DIR" ]; then
-    TARGET_DIR="$REPO_ROOT/$TF_DIR"
-fi
-
-if [ ! -d "$TARGET_DIR" ]; then
-    echo "ℹ️ Bilgi: '$TARGET_DIR' dizini bulunamadı. Kullanıcı tarafından terraform modülü oluşturulduğunda doğrulanacak."
-    echo "=== [LAB-12] Terraform Doğrulama Tamamlandı ==="
-    exit 0
-fi
-
-echo "✅ Terraform dizini bulundu: $TARGET_DIR"
-
-# 1. Terraform Biçimlendirme Kontrolü
-if command -v terraform >/dev/null 2>&1; then
-    echo "1. terraform fmt biçimlendirme denetimi..."
-    terraform -chdir="$TARGET_DIR" fmt -check || echo "⚠️ UYARI: terraform fmt ile dosyaları biçimlendirmeniz önerilir."
-
-    echo "2. terraform validate sözdizim denetimi..."
-    terraform -chdir="$TARGET_DIR" validate 2>/dev/null || echo "ℹ️ terraform init gereklidir."
-else
-    echo "ℹ️ Bilgi: Terraform CLI yüklü değil; statik dosya denetimi yapılıyor."
-fi
-
-# 2. Hardcoded Secret Taraması (.tf dosyalarında)
-TF_SECRETS=$(grep -rnE 'password\s*=\s*"[^"]+"' "$TARGET_DIR" 2>/dev/null || true)
-if [ -n "$TF_SECRETS" ]; then
-    echo "❌ HATA: Terraform dosyalarında düz metin şifre tespit edildi!"
-    echo "$TF_SECRETS"
+fail() {
+    echo "❌ HATA: $1" >&2
     exit 1
+}
+
+echo "=== [LAB-12] İleri Terraform Doğrulama Başlatılıyor ==="
+
+for f in versions.tf main.tf outputs.tf starter/sg.tf starter/import.tf starter/moved.tf; do
+    [ -f "$LAB_DIR/$f" ] || fail "$LAB_DIR/$f bulunamadı"
+done
+echo "✅ Lab dosyaları yerinde"
+
+grep -Eq 'use_lockfile[[:space:]]*=[[:space:]]*true' "$LAB_DIR/versions.tf" || fail "S3 kilidi (use_lockfile) tanımlı değil"
+grep -q 'terraform-aws-modules/vpc/aws' "$LAB_DIR/main.tf" || fail "Registry VPC modülü kullanılmıyor"
+grep -Eq 'version[[:space:]]*=[[:space:]]*"~> 6\.0"' "$LAB_DIR/main.tf" || fail "Modül sürümü sabitlenmemiş"
+if grep -Eq 'enable_nat_gateway[[:space:]]*=[[:space:]]*true' "$LAB_DIR/main.tf"; then
+    fail "NAT Gateway açık (ücretli kaynak)"
+fi
+grep -q '^import {' "$LAB_DIR/starter/import.tf" || fail "import bloğu eksik"
+grep -q '^moved {' "$LAB_DIR/starter/moved.tf" || fail "moved bloğu eksik"
+echo "✅ Modül, remote state kilidi, import ve moved tanımları doğrulandı"
+
+if command -v terraform >/dev/null 2>&1; then
+    terraform -chdir="$LAB_DIR" fmt -check -recursive >/dev/null || fail "terraform fmt denetimi geçmedi"
+    echo "✅ terraform fmt"
+    if [ -d "$LAB_DIR/.terraform" ]; then
+        terraform -chdir="$LAB_DIR" validate >/dev/null || fail "terraform validate geçmedi"
+        echo "✅ terraform validate"
+    else
+        echo "ℹ️ terraform init yapılmadığı için validate atlandı"
+    fi
 else
-    echo "✅ Terraform dosyalarında düz metin parola bulunamadı (Değişken veya Secrets Manager kullanılıyor)."
+    echo "ℹ️ Terraform CLI yüklü değil; yalnız dosya denetimi yapıldı"
 fi
 
-echo "=== [LAB-12] Terraform IaC Doğrulaması Başarılı! ==="
+echo "=== [LAB-12] İleri Terraform Doğrulaması Başarılı ==="
