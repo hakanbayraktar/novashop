@@ -18,6 +18,10 @@ spec:
         app.kubernetes.io/name: {{ include "novashop.name" . }}-ui
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: ui
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
     spec:
       securityContext:
         runAsNonRoot: {{ .Values.ui.securityContext.runAsNonRoot }}

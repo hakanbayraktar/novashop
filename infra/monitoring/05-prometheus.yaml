@@ -45,22 +45,22 @@ data:
       - name: eks-cluster-and-nodes
         rules:
           - alert: NodeHighCpuUsage
-            expr: (1 - avg by(instance, node) (rate(container_cpu_usage_seconds_total{id="/"}[5m]))) * 100 > 85
+            expr: sum by(instance) (rate(container_cpu_usage_seconds_total{id="/"}[5m])) / sum by(instance) (machine_cpu_cores) * 100 > 85
             for: 3m
             labels:
               severity: warning
             annotations:
               summary: "EKS Node CPU %85 üzerinde"
-              description: "{{ $labels.node }} ({{ $labels.instance }}) CPU kullanımı yüksek."
+              description: "{{ $labels.instance }} CPU kullanımı yüksek."
 
           - alert: NodeHighMemoryUsage
-            expr: (sum by(instance, node) (container_memory_working_set_bytes{id="/"}) / sum by(instance, node) (machine_memory_bytes)) * 100 > 85
+            expr: (sum by(instance) (container_memory_working_set_bytes{id="/"}) / sum by(instance) (machine_memory_bytes)) * 100 > 85
             for: 3m
             labels:
               severity: warning
             annotations:
               summary: "EKS Node Bellek %85 üzerinde"
-              description: "{{ $labels.node }} bellek kullanımı %85 seviyesini aştı."
+              description: "{{ $labels.instance }} bellek kullanımı %85 seviyesini aştı."
 
           - alert: KubeletScrapeDown
             expr: up{job="kubernetes-nodes"} == 0
@@ -74,7 +74,7 @@ data:
       - name: eks-pods-and-containers
         rules:
           - alert: ContainerHighMemoryUsage
-            expr: (container_memory_working_set_bytes{container!=""} / container_spec_memory_limit_bytes{container!=""} > 0) * 100 > 90
+            expr: container_memory_working_set_bytes{container!=""} / (container_spec_memory_limit_bytes{container!=""} > 0) * 100 > 90
             for: 2m
             labels:
               severity: warning
@@ -89,7 +89,7 @@ data:
               severity: critical
             annotations:
               summary: "NovaShop Servisi Ulaşılamıyor"
-              description: "{{ $labels.pod }} Actuator metriği vermiyor."
+              description: "{{ $labels.pod }} metrik vermiyor."
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -164,6 +164,12 @@ data:
           - source_labels: [__meta_kubernetes_pod_container_port_number]
             action: keep
             regex: "8080"
+          # Metrik yolu servise göre değişir; pod'daki prometheus.io/path okunur
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            regex: (.+)
+            target_label: __metrics_path__
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
+            target_label: service
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
           - source_labels: [__meta_kubernetes_namespace]

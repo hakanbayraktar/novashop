@@ -72,6 +72,8 @@ jobs:
           kubectl apply -f infra/monitoring/04-fluent-bit.yaml
           kubectl apply -f infra/monitoring/05-prometheus.yaml
           kubectl apply -f infra/monitoring/06-grafana.yaml
+          # ConfigMap değişikliği ancak pod yeniden başlayınca okunur
+          kubectl rollout restart deployment/prometheus deployment/grafana -n monitoring
           sed -i "s|\.devopsatolyesi\.com|.$BASE_DOMAIN|" infra/monitoring/07-shared-ingress.yaml
           if [ -z "${CERT_ARN:-}" ]; then
             kubectl apply -f infra/monitoring/07-shared-ingress.yaml
@@ -176,12 +178,12 @@ jobs:
             exit 0
           fi
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
-          ## 🚀 NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
+          ## NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
 
           ### Servis Erişim Linkleri:
           - **NovaShop Uygulaması:** [https://novashop1.$BASE_DOMAIN](https://novashop1.$BASE_DOMAIN)
           - **Kibana (ELK 9):** [https://elk1.$BASE_DOMAIN](https://elk1.$BASE_DOMAIN)
-          - **Grafana Paneli:** [https://grafana1.$BASE_DOMAIN](https://grafana1.$BASE_DOMAIN) (Kullanıcı: \`admin\` / Şifre: \`devops2026\`)
+          - **Grafana Paneli:** [https://grafana1.$BASE_DOMAIN](https://grafana1.$BASE_DOMAIN) (giriş: LAB-15 README, 10. adım)
           - **Prometheus:** [https://prometheus1.$BASE_DOMAIN](https://prometheus1.$BASE_DOMAIN)
 
           ### AWS ALB Doğrudan Adresi:

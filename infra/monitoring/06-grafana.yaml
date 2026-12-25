@@ -224,7 +224,7 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "sum(checkout_attempt_total) or vector(0)",
+              "expr": "sum(checkout_attempt_total{service=\"ui\"}) or vector(0)",
               "legendFormat": "Attempts",
               "refId": "A"
             }
@@ -280,7 +280,7 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "sum(checkout_success_total) or vector(0)",
+              "expr": "sum(checkout_success_total{service=\"ui\"}) or vector(0)",
               "legendFormat": "Success",
               "refId": "A"
             }
@@ -340,7 +340,7 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "sum(payment_failure_total) or vector(0)",
+              "expr": "sum(payment_failure_total{service=\"ui\"}) or vector(0)",
               "legendFormat": "Failures",
               "refId": "A"
             }
@@ -387,8 +387,8 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "sum by (job) (rate(http_server_requests_seconds_count[1m]))",
-              "legendFormat": "{{job}} RPS",
+              "expr": "sum by (service) (rate(http_server_requests_seconds_count[1m]))",
+              "legendFormat": "{{service}} RPS",
               "refId": "A"
             }
           ]
@@ -435,8 +435,8 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) / sum by (job) (rate(http_server_requests_seconds_count[1m])) * 100",
-              "legendFormat": "{{job}} 5xx %",
+              "expr": "sum by (service) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) / sum by (service) (rate(http_server_requests_seconds_count[1m])) * 100",
+              "legendFormat": "{{service}} 5xx %",
               "refId": "A"
             }
           ]
@@ -470,8 +470,8 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[1m])))",
-              "legendFormat": "{{job}} p95",
+              "expr": "histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket[1m])))",
+              "legendFormat": "{{service}} p95",
               "refId": "A"
             }
           ]
@@ -505,8 +505,8 @@ data:
                 "type": "prometheus",
                 "uid": "Prometheus"
               },
-              "expr": "histogram_quantile(0.99, sum by (job, le) (rate(http_server_requests_seconds_bucket[1m])))",
-              "legendFormat": "{{job}} p99",
+              "expr": "histogram_quantile(0.99, sum by (service, le) (rate(http_server_requests_seconds_bucket[1m])))",
+              "legendFormat": "{{service}} p99",
               "refId": "A"
             }
           ]

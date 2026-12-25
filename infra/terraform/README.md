@@ -122,7 +122,7 @@ flowchart LR
 | Servis Adı | Domain Adresi | Varsayılan Kullanıcı | Varsayılan Şifre | Açıklama |
 |---|---|---|---|---|
 | **NovaShop Store** | `http://novashop1.devopsatolyesi.com` | - | - | E-ticaret ön yüzü ve mikroservis vitrini |
-| **Grafana** | `http://grafana1.devopsatolyesi.com` | `admin` | `devops2026` | Metrik dashboard'ları (NovaShop hazır paneli yüklü) |
+| **Grafana** | `http://grafana1.devopsatolyesi.com` | `admin` | `infra/monitoring/06-grafana.yaml` içindeki `GF_SECURITY_ADMIN_PASSWORD` | Metrik dashboard'ları (NovaShop hazır paneli yüklü) |
 | **Kibana (ELK 9)** | `http://elk1.devopsatolyesi.com` | - | - | Merkezi loglama (`k8s-logs-*` veri görünümü) |
 | **Prometheus** | `http://prometheus1.devopsatolyesi.com` | - | - | Ham metrik sorgulama ve target durumu |
 
