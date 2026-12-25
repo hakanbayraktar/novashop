@@ -398,6 +398,18 @@ Derlediğiniz image'ı silin.
 docker rmi novashop-ui:v0.1.0
 ```
 
+Değiştirilemez etiket denemesinde indirdiğiniz image'ı silin.
+
+```bash
+docker rmi alpine:3.22
+```
+
+Jenkins pipeline'ının test için indirdiği JDK image'ını silin (Jenkins bölümünü yapmadıysanız bu adımı atlayın).
+
+```bash
+docker rmi public.ecr.aws/docker/library/eclipse-temurin:25-jdk
+```
+
 Jenkins'te `novashop-cicd` job'ını **Delete Pipeline** ile, `harbor-robot-credentials` kimlik bilgisini **Manage Jenkins > Credentials** sayfasından açıp sağ üstteki üç nokta menüsünden silin. GitLab'da `novashop` projesini **Settings > General > Advanced > Delete project** ile silin. GitLab projeyi hemen silmez, ileri bir tarihe planlar; hemen silmek için projeyi **Inactive** sekmesinden açıp aynı yerde **Delete permanently** seçin.
 
 Pipeline'ların derlediği image'lar Docker'da kalır; adlarını listeleyip `docker rmi` ile silin. Harbor'ınız başka bir adresteyse (örneğin 18082 portu) komutlardaki `127.0.0.1:18444` yerine kendi adresinizi yazın.
