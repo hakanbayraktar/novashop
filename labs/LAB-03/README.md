@@ -244,8 +244,8 @@ docker compose ps
 Laboratuvar çalışması bittiğinde oluşturulan konteynerleri ve kaynakları temizleyin:
 
 ```bash
-# 1. UI dizinindeki konteynerleri durdurup kaldırın
-cd ~/novashop/src/ui && docker compose down
+# 1. UI dizinindeki konteynerleri durdurup kaldırın, Compose'un derlediği imajı da silin
+cd ~/novashop/src/ui && docker compose down --rmi local
 
 # 2. Oluşturulan test imajını silin (disk tasarrufu için)
 docker rmi novashop-ui:v0.1.0 2>/dev/null || true
@@ -257,8 +257,8 @@ docker rmi novashop-ui:v0.1.0 2>/dev/null || true
 
 Gerçek kurumsal projelerde 1 GB boyutundaki Java/Spring Boot imajları; ağ transfer süresini uzatır, CI/CD pipeline'larını yavaşlatır ve güvenlik taramalarında (Trivy/Clair) gereksiz işletim sistemi paketlerinden ötürü yüksek CVE riski doğurur.
 
-#### 1. Neden Standart İmaj 1.08 GB Civarındaydı?
-Standart `Dockerfile` incelendiğinde çalışma zamanı (runtime) için tam bir `amazonlinux:2023` dağıtımı üzerine `java-21-amazon-corretto-headless`, `shadow-utils` ve `curl-full` paketleri DNF ile kurulmaktadır. Asıl uygulama JAR dosyası yalnızca **~60 MB** olmasına rağmen, işletim sistemi ve paket yöneticisi kalıntılarıyla birlikte imaj boyutu **~1.08 GB**'a ulaşır.
+#### 1. Neden Standart İmaj 1.16 GB Civarındaydı?
+Standart `Dockerfile` incelendiğinde çalışma zamanı (runtime) için tam bir `amazonlinux:2023` dağıtımı üzerine `java-21-amazon-corretto-headless`, `shadow-utils` ve `curl-full` paketleri DNF ile kurulmaktadır. Asıl uygulama JAR dosyası yalnızca **~60 MB** olmasına rağmen, işletim sistemi ve paket yöneticisi kalıntılarıyla birlikte imaj boyutu **~1.16 GB**'a ulaşır.
 
 #### 2. Çözüm: Hafifletilmiş JRE Runtime (Alpine Temurin) ile Multi-Stage Build
 Derleme aşamasını (`build-env`) koruyup, çalışma aşamasında (runtime) sadece Java çalıştırma ortamını içeren hafif bir Alpine tabanı (`eclipse-temurin:21-jre-alpine`) kullanarak imajı **~129 MB indirme (registry transfer) / ~400 MB disk boyutuna** indirebilirsiniz.
@@ -320,14 +320,20 @@ docker images | grep novashop-ui
 *Sonuç Karşılaştırması:*
 | İmaj Adı | Disk Boyutu | İndirme / İçerik Boyutu (Registry Transfer) | Tasarruf |
 | :--- | :--- | :--- | :--- |
-| `novashop-ui:v0.1.0` (Orijinal) | **1.08 GB** | ~382 MB | Referans |
+| `novashop-ui:v0.1.0` (Orijinal) | **~1.16 GB** | ~417 MB | Referans |
 | `novashop-ui:optimized` (Alpine JRE) | **~400 MB** | **~129 MB** | **~%66 Daha Hızlı & Küçük** 🚀 |
 
 #### 4. Optimize İmajı Test Edin:
 ```bash
 docker run -d --rm --name test-optimized -p 8889:8080 novashop-ui:optimized
-sleep 15
+until curl -sf http://localhost:8889/actuator/health >/dev/null; do sleep 3; done
 curl -i http://localhost:8889/actuator/health
 docker stop test-optimized
+```
+
+Optimize imajı silin:
+
+```bash
+docker rmi novashop-ui:optimized
 ```
 

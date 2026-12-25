@@ -29,6 +29,10 @@ Bu laboratuvar tek başına (standalone) çalıştırılabilir. Gerekli SonarQub
 #### 1. Hızlı Başlangıç (SonarQube Servisini Başlatma)
 
 ```bash
+cd ~/novashop
+```
+
+```bash
 # 1. Linux çekirdek Elasticsearch bellek sınırını ayarlayın:
 sudo sysctl -w vm.max_map_count=524288
 
@@ -103,10 +107,10 @@ Repoda unutulmuş API anahtarları, şifreler veya sertifikaları tespit etmek i
 
 ```bash
 # Docker üzerinden izole Trivy ile secret taraması (Host üzerinde Trivy CLI gerektirmez):
-docker run --rm -v $(pwd):/src aquasec/trivy:latest fs --security-checks secret /src
+docker run --rm -v $(pwd):/src aquasec/trivy:0.77.0 fs --scanners secret --offline-scan /src
 ```
-*Açıklama:* Çalışma dizinindeki dosyaları desen ve entropi kurallarıyla tarayarak açıkta kalan kimlik bilgilerini raporlar.  
-*Beklenen çıktı:* `Secrets: 0` (Hiçbir secret bulunmamalıdır).
+*Açıklama:* `--offline-scan` Maven Central'a istek gönderilmesini engeller (aksi halde `429 Too Many Requests` ile durabilir). Çalışma dizinindeki dosyaları desen ve entropi kurallarıyla tarayarak açıkta kalan kimlik bilgilerini raporlar.  
+*Beklenen çıktı:* `Report Summary` tablosunda bulgu yoktur; hiçbir satırda 0'dan büyük `Secrets` sayısı görünmez.
 
 ---
 
@@ -176,11 +180,11 @@ docker run --rm --network host \
    ```bash
    # Bilgilendirici genel rapor:
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-     aquasec/trivy:latest image novashop-ui:v0.1.0
+     aquasec/trivy:0.77.0 image novashop-ui:v0.1.0
 
    # Kalite Kapısı Modu: CRITICAL seviyeli açık varsa çıkış kodu 1 dönerek pipeline'ı durdur:
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-     aquasec/trivy:latest image --severity HIGH,CRITICAL --exit-code 1 novashop-ui:v0.1.0
+     aquasec/trivy:0.77.0 image --severity HIGH,CRITICAL --exit-code 1 novashop-ui:v0.1.0
    ```
 *Açıklama:* Eğer imajda düzeltilmemiş kritik seviyeli bir CVE açığı varsa komut `1` koduyla sonlanır ve dağıtım engellenir.
 
@@ -193,7 +197,7 @@ Uygulamanın içerdiği tüm açık kaynak kütüphaneleri, sürümleri ve lisan
 ```bash
 # Syft aracı ile JSON formatında SBOM üretimi:
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $(pwd):/out \
-  anchore/syft:latest novashop-ui:v0.1.0 -o cyclonedx-json=/out/sbom.json
+  anchore/syft:v1.58.0 novashop-ui:v0.1.0 -o cyclonedx-json=/out/sbom.json
 
 # İlk 25 satırı inceleyin:
 head -n 25 sbom.json
@@ -205,19 +209,30 @@ head -n 25 sbom.json
 #### 5. Başarılı ve Başarısız Kalite Kapısı Simülasyonu
 
 **1. Başarısız Kapı Senaryosu (Fail Gate):**
-Kasıtlı olarak test anahtarını repoya ekleyip tarayıcıyı çalıştırın:
+Kasıtlı olarak sahte bir anahtarı repoya ekleyin (dosya adında `test` geçmemelidir; Trivy bu dosyaları atlar):
 ```bash
-echo "AWS_SECRET_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE123456" > test_secret.env
-docker run --rm -v $(pwd):/src aquasec/trivy:latest fs --security-checks secret --exit-code 1 /src
+printf 'AWS_ACCESS_KEY_ID=AKIA%s\n' Q3EGTM5NQ7ZP4XKD > leaked.env
 ```
-*Beklenen çıktı:* `Exit code 1 - CRITICAL: Secret found!` (Pipeline'ın kırmızıya dönerek dağıtımı engellediğini kanıtlar).
+Tarayıcıyı çalıştırın:
+```bash
+docker run --rm -v $(pwd):/src aquasec/trivy:0.77.0 fs --scanners secret --offline-scan --exit-code 1 /src
+```
+*Beklenen çıktı:* `leaked.env` için `CRITICAL: AWS (aws-access-key-id)` bulgusu. Çıkış kodunu görün; `1` olmalıdır (pipeline bu kodla durur):
+```bash
+echo $?
+```
 
 **2. Temizleme ve Başarılı Kapı Senaryosu (Pass Gate):**
 ```bash
-rm -f test_secret.env
-docker run --rm -v $(pwd):/src aquasec/trivy:latest fs --security-checks secret --exit-code 1 /src
+rm -f leaked.env
 ```
-*Beklenen çıktı:* `Exit code 0` (Kalite kapısı geçildi).
+```bash
+docker run --rm -v $(pwd):/src aquasec/trivy:0.77.0 fs --scanners secret --offline-scan --exit-code 1 /src
+```
+```bash
+echo $?
+```
+*Beklenen çıktı:* `0` (Kalite kapısı geçildi).
 
 ---
 
@@ -236,7 +251,9 @@ bash scripts/verify/verify-lab-08.sh
 2. Açık kaynak lisans ve atıf (Attribution) kontrolü...
 ✅ Ana depo LICENSE dosyası mevcut.
 3. Dockerfile güvenlik sertleştirmesi (Non-root) denetleniyor...
-✅ Non-root kullanıcı kuralları doğrulandı.
+✅ Non-root kullanıcı kuralı mevcut: ui/Dockerfile
+... (her servis için bir satır)
+ℹ️ Bilgi: Trivy CLI yüklü değil; statik güvenlik denetimleri uygulandı.
 === [LAB-08] DevSecOps Güvenlik Kapıları Doğrulaması Başarılı! ===
 ```
 
@@ -276,15 +293,19 @@ bash scripts/verify/verify-lab-08.sh
 
 ```bash
 # 1. Üretilen SBOM ve geçici tarama dosyalarını silin
-rm -f sbom.json test_secret.env
+rm -f sbom.json leaked.env
 
 # 2. SonarQube servislerini durdurun (veriler sonarqube_data volume'unda saklanır)
 docker compose -f infra/sonarqube/docker-compose.yml down
+
+# 3. Maven derleme çıktısını ve lab imajını silin
+sudo rm -rf src/ui/target
+docker rmi novashop-ui:v0.1.0
 ```
 
 ---
 
 ### Pratik Uygulama Görevi
 
-1. Reponun `.gitignore` dosyasına `*.env`, `*.pem` ve `sbom.json` kurallarının eklendiğini teyit edin.
-2. Git hooks (`.git/hooks/pre-commit`) içerisine `docker run --rm -v $(pwd):/src aquasec/trivy:latest fs --security-checks secret` çalıştıran bir komut ekleyerek secret içeren commit'leri yerelde engelleyin.
+1. Reponun `.gitignore` dosyasına `*.env`, `*.pem` ve `sbom.json` kurallarını ekleyin.
+2. Git hooks (`.git/hooks/pre-commit`) içerisine `docker run --rm -v $(pwd):/src aquasec/trivy:0.77.0 fs --scanners secret --offline-scan --exit-code 1 /src` çalıştıran bir komut ekleyerek secret içeren commit'leri yerelde engelleyin.
