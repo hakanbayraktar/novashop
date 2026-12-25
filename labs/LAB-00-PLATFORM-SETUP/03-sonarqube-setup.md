@@ -9,7 +9,7 @@ Bu rehber, sunucunuzda hiçbir ön kurulum olmasa dahi sıfırdan adım adım So
 ## Genel Bakış ve Port Yapılandırması
 
 * **Web Arayüzü Portu (HTTP):** `19000` (Container içindeki 9000 portuna eşlenir)
-* **Veritabanı:** PostgreSQL 15-alpine
+* **Veritabanı:** PostgreSQL 18.7-alpine
 * **Varsayılan Giriş:**
   * **Kullanıcı:** `admin`
   * **Şifre:** `admin` *(İlk girişte sistem yeni bir şifre belirlemenizi zorunlu tutar)*
@@ -34,17 +34,22 @@ Komutlar bulunamazsa [README](README.md) içindeki Adım 0.2'yi uygulayın. Dock
 
 ## Ön Koşul 2: Linux Çekirdek (Kernel) Ayarı
 
-> [!IMPORTANT]
-> SonarQube'un arama motoru olan **Elasticsearch**, Linux çekirdeğinde `vm.max_map_count` değerinin en az `262144` olmasını şart koşar. Bu ayar yapılmazsa SonarQube konteyneri anında çöker (`exit code 78`).
-
-Sunucuda şu komutu çalıştırarak değeri yükseltin:
+SonarQube'un arama motoru Elasticsearch, `vm.max_map_count` değerinin en az `262144` olmasını ister. Önce mevcut değere bakın:
 
 ```bash
-# Canlı oturum için anında uygula:
-sudo sysctl -w vm.max_map_count=524288
+sysctl -n vm.max_map_count
+```
 
-# Sunucu yeniden başlasa da kalıcı olması için:
-echo "vm.max_map_count=524288" | sudo tee -a /etc/sysctl.conf
+Değer 524288 veya daha büyükse (Ubuntu 26.04'te varsayılan 1048576) bu adımın kalanını atlayın. Yalnız daha küçükse yükseltin:
+
+```bash
+sudo sysctl -w vm.max_map_count=524288
+```
+
+Sunucu yeniden başlayınca da geçerli olması için:
+
+```bash
+echo "vm.max_map_count=524288" | sudo tee /etc/sysctl.d/99-sonarqube.conf
 ```
 
 ---
@@ -138,16 +143,15 @@ https://student100-sonarqube.devopsatolyesi.com
 1. Giriş bilgileriyle oturum açın:
    * **Login:** `admin`
    * **Password:** `admin`
-2. İlk girişte şifre değiştirme ekranı gelir. Güçlü bir parola belirleyin (Örn: `Sonar12345!`).
+2. İlk girişte şifre değiştirme ekranı gelir. En az 12 karakterli; büyük harf, küçük harf, rakam ve özel karakter içeren bir parola belirleyin (Örn: `SonarSecure123!`).
 
 ---
 
 ## Alternatif Yöntem: Hızlı Kurulum (Fast-Track)
 
-Çekirdek ayarını yaptıktan sonra repo içindeki hazır yapılandırmayı tek komutla başlatabilirsiniz:
+Çekirdek ayarını kontrol ettikten sonra (Ön Koşul 2) repo içindeki hazır yapılandırmayı tek komutla başlatabilirsiniz:
 
 ```bash
-sudo sysctl -w vm.max_map_count=524288
 cd ~/novashop
 docker compose -f infra/sonarqube/docker-compose.yml up -d
 ```

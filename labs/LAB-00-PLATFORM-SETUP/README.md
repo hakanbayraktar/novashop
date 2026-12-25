@@ -150,7 +150,7 @@ helm version --short
 | Araç | Kurulum Rehberi | Model A: Doğrudan IP:Port | Model B: DNS + SSL (HTTPS) | RAM Tüketimi | Hızlı Başlatma |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **NovaShop UI** | [LAB-06](../LAB-06/README.md) | `http://<UBUNTU_IP>:19001` (veya `8888`) | `https://student01-novashop.<DOMAIN_NAME>` | ~512 MB | Helm / Kind |
-| **Harbor Registry** | [02-harbor-setup.md](02-harbor-setup.md) | `http://<UBUNTU_IP>:18444` (veya `18082`) | `https://student01-harbor.<DOMAIN_NAME>` | ~1.5 GB | `sudo bash infra/harbor/install_harbor.sh` |
+| **Harbor Registry** | [02-harbor-setup.md](02-harbor-setup.md) | `http://<UBUNTU_IP>:18082` | `https://student01-harbor.<DOMAIN_NAME>` | ~1.5 GB | `sudo bash infra/harbor/install_harbor.sh` |
 | **GitLab CE** | [01-gitlab-setup.md](01-gitlab-setup.md) | `http://<UBUNTU_IP>:8929` | `https://student01-gitlab.<DOMAIN_NAME>` | ~3.5 GB | `docker compose -f infra/gitlab/docker-compose.yml up -d` |
 | **SonarQube** | [03-sonarqube-setup.md](03-sonarqube-setup.md) | `http://<UBUNTU_IP>:19000` | `https://student01-sonar.<DOMAIN_NAME>` | ~2.0 GB | `docker compose -f infra/sonarqube/docker-compose.yml up -d` |
 | **Jenkins** | [04-jenkins-setup.md](04-jenkins-setup.md) | `http://<UBUNTU_IP>:18080` | `https://student01-jenkins.<DOMAIN_NAME>` | ~1.0 GB | `docker compose -f infra/jenkins/docker-compose.yml up -d` |

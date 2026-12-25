@@ -90,7 +90,8 @@ server {
 
 # NovaShop UI -> Port 8888
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name ${STUDENT_ID}-novashop.${DOMAIN_NAME};
     ssl_certificate /etc/nginx/ssl/devops-training/origin.crt;
     ssl_certificate_key /etc/nginx/ssl/devops-training/origin.key;
@@ -105,7 +106,8 @@ server {
 
 # GitLab CE -> Port 8929
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name ${STUDENT_ID}-gitlab.${DOMAIN_NAME};
     ssl_certificate /etc/nginx/ssl/devops-training/origin.crt;
     ssl_certificate_key /etc/nginx/ssl/devops-training/origin.key;
@@ -121,7 +123,8 @@ server {
 
 # Harbor Registry -> Port 18082
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name ${STUDENT_ID}-harbor.${DOMAIN_NAME};
     ssl_certificate /etc/nginx/ssl/devops-training/origin.crt;
     ssl_certificate_key /etc/nginx/ssl/devops-training/origin.key;
@@ -139,7 +142,8 @@ server {
 
 # SonarQube -> Port 19000
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name ${STUDENT_ID}-sonarqube.${DOMAIN_NAME};
     ssl_certificate /etc/nginx/ssl/devops-training/origin.crt;
     ssl_certificate_key /etc/nginx/ssl/devops-training/origin.key;
@@ -154,7 +158,8 @@ server {
 
 # Jenkins -> Port 18080 (WebSocket Destekli)
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name ${STUDENT_ID}-jenkins.${DOMAIN_NAME};
     ssl_certificate /etc/nginx/ssl/devops-training/origin.crt;
     ssl_certificate_key /etc/nginx/ssl/devops-training/origin.key;

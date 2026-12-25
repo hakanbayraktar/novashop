@@ -3,14 +3,14 @@
 Harbor; kurumsal ölçekte konteyner imajlarını depolamak, güvenlik açıklarını (Trivy ile) taramak ve imaj yaşam döngüsünü yönetmek için kullanılan kurumsal düzeyde bir açık kaynak OCI Registry platformudur.
 
 Bu rehber, sunucunuzda `/opt/harbor` veya Harbor bileşenleri **hiç bulunmasa bile** sıfırdan adım adım kurulum yapmanızı sağlar ve iki farklı erişim modelini destekler:
-1. **Model A (Lokal / Doğrudan IP:Port):** DNS ve SSL olmadan doğrudan `http://<UBUNTU_IP>:18444` (veya `18082`) ile kullanım.
+1. **Model A (Lokal / Doğrudan IP:Port):** DNS ve SSL olmadan doğrudan `http://<UBUNTU_IP>:18082` ile kullanım.
 2. **Model B (Kurumsal DNS + SSL):** Nginx Edge arkasında `https://student100-harbor.devopsatolyesi.com` ile kullanım.
 
 ---
 
 ## Genel Bakış ve Port Yapılandırması
 
-* **Dahili Harbor HTTP Portu:** `18444` / `18082` (Nginx 80/443 portlarıyla çakışmaz)
+* **Dahili Harbor HTTP Portu:** `18082` (Nginx 80/443 portlarıyla çakışmaz)
 * **Dahili Güvenlik Tarayıcısı:** Trivy Scanner etkin
 * **Varsayılan Giriş Bilgileri:**
   * **Kullanıcı:** `admin`
@@ -130,7 +130,12 @@ Açılan pencerede proje adını yazın (1), **Public** kutusunu işaretleyin (2
 
 Harbor HTTP üzerinde çalıştığı için Docker daemon varsayılan olarak güvensiz registry bağlantısını engeller. Bunu aşmak için:
 
-1. `/etc/docker/daemon.json` dosyasını oluşturun/güncelleyin:
+1. Önce `/etc/docker/daemon.json` dosyasının dolu olup olmadığına bakın:
+   ```bash
+   cat /etc/docker/daemon.json
+   ```
+   Dosya yoksa ya da boşsa aşağıdaki komutları çalıştırın. Doluysa üzerine yazmayın; yalnız `insecure-registries` satırını var olan ayarların yanına ekleyip `sudo systemctl restart docker` çalıştırın.
+
    ```bash
    LOCAL_IP=$(hostname -I | awk '{print $1}')
    sudo mkdir -p /etc/docker
@@ -143,17 +148,26 @@ Harbor HTTP üzerinde çalıştığı için Docker daemon varsayılan olarak gü
    sudo systemctl restart docker
    ```
 
-2. Docker CLI ile giriş yapın ve test imajı gönderin:
+2. Docker yeniden başlayınca Harbor container'ları da yeniden açılır. Hepsini ayağa kaldırıp Harbor yanıt verene kadar bekleyin:
    ```bash
+   sudo docker compose -f /opt/harbor/docker-compose.yml up -d
+   ```
+   ```bash
+   until curl -sf http://127.0.0.1:18082/api/v2.0/ping; do sleep 3; done
+   ```
+
+3. Docker CLI ile giriş yapın ve test imajı gönderin:
+   ```bash
+   LOCAL_IP=$(hostname -I | awk '{print $1}')
    docker login ${LOCAL_IP}:18082 -u admin -p Harbor12345
 
    # Test imajı:
-   docker pull alpine:latest
-   docker tag alpine:latest ${LOCAL_IP}:18082/novashop/alpine:v1
+   docker pull alpine:3.22
+   docker tag alpine:3.22 ${LOCAL_IP}:18082/novashop/alpine:v1
    docker push ${LOCAL_IP}:18082/novashop/alpine:v1
    ```
 
-3. **Kind Kümesi İçin Çözüm:**  
+4. **Kind Kümesi İçin Çözüm:**  
    Lokal Kind kümesi çalıştırıyorsanız imajı doğrudan node'lara aktararak ağ/insecure kısıtlarına takılmadan çalışabilirsiniz:
    ```bash
    kind load docker-image ${LOCAL_IP}:18082/novashop/alpine:v1 --name novashop-cluster
@@ -173,7 +187,7 @@ Eğer [05-nginx-ssl-setup.md](05-nginx-ssl-setup.md) adımı ile `student100` i�
 
 2. İmajı güvenli alan adı ile etiketleyip gönderin:
    ```bash
-   docker tag alpine:latest student100-harbor.devopsatolyesi.com/novashop/alpine:v1
+   docker tag alpine:3.22 student100-harbor.devopsatolyesi.com/novashop/alpine:v1
    docker push student100-harbor.devopsatolyesi.com/novashop/alpine:v1
    ```
 
