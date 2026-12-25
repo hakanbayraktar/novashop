@@ -73,7 +73,7 @@ public class RabbitMQMessagingConfig
 
   @Bean
   Queue queue() {
-    return new Queue(ORDERS_ORDERS_QUEUE, false);
+    return new Queue(ORDERS_ORDERS_QUEUE, true);
   }
 
   @Bean

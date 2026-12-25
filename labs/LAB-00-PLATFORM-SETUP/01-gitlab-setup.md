@@ -52,7 +52,7 @@ GitLab CE varsayılan haliyle 4-6 GB RAM tüketebilir. Sanal makinede kaynaklar�
 cat << 'COMPOSE_EOF' > docker-compose.yml
 services:
   gitlab:
-    image: gitlab/gitlab-ce:latest
+    image: gitlab/gitlab-ce:19.7.0-ce.0
     container_name: gitlab-ce
     restart: always
     hostname: 'gitlab.novashop.local'

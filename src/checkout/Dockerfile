@@ -1,9 +1,12 @@
-FROM node:20-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /usr/src/app
 COPY --chown=node:node package*.json ./
 COPY --chown=node:node . .
-RUN yarn install --frozen-lockfile
+RUN npm install -g yarn@1.22.22
+RUN yarn install --immutable
 RUN yarn build
+# Final image'a yalnız çalışma zamanı bağımlılıkları kopyalanır
+RUN yarn workspaces focus --all --production
 USER node
 
 
@@ -13,12 +16,12 @@ FROM public.ecr.aws/amazonlinux/amazonlinux:2023
 # weak dependencies in DNF terminology, thus keeping our installed set of
 # packages as minimal as possible.
 RUN dnf --setopt=install_weak_deps=False install -q -y \
-    nodejs20 \
+    nodejs26 \
     shadow-utils \
     && \
     dnf clean all
 
-RUN alternatives --install /usr/bin/node node /usr/bin/node-20 90
+RUN alternatives --install /usr/bin/node node /usr/bin/node-26 90
 
 ENV APPUSER=appuser
 ENV APPUID=1000

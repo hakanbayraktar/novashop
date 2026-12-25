@@ -18,7 +18,7 @@ Uygulama, mikroservis mimarisine sahip çok dilli (polyglot) modern bir e-ticare
 
 ```mermaid
 graph TD
-    Client([Web Tarayıcı / Mobil İstemci]) -->|HTTP :19001 / :8888| UI[NovaShop UI Storefront<br/>Java 21 / Spring Boot / Thymeleaf]
+    Client([Web Tarayıcı / Mobil İstemci]) -->|HTTP :19001 / :8888| UI[NovaShop UI Storefront<br/>Java 25 / Spring Boot / Thymeleaf]
     
     UI -->|REST / API| Catalog[Catalog Service<br/>Go / Gin]
     UI -->|REST / API| Cart[Cart Service<br/>Java / Spring Boot]
@@ -36,10 +36,10 @@ graph TD
 
 | Servis | Teknoloji / Dil | Port | Görev |
 |---|---|---|---|
-| **UI** | Java 21 / Spring Boot / Thymeleaf | 8080 (Host 19001 / 8888) | Mağaza ön yüzü, ürün vitrini ve API aggregator |
+| **UI** | Java 25 / Spring Boot / Thymeleaf | 8080 (Host 19001 / 8888) | Mağaza ön yüzü, ürün vitrini ve API aggregator |
 | **Catalog** | Go / Gin | 8080 (Host 8081) | Ürün kataloğu ve kategori sorgulama API'si |
-| **Cart** | Java 21 / Spring Boot | 8080 (Host 8082) | Kullanıcı sepeti ve ürün ekleme API'si |
-| **Orders** | Java 21 / Spring Boot | 8080 (Host 8083) | Sipariş oluşturma ve asenkron kuyruk yönetimi |
+| **Cart** | Java 25 / Spring Boot | 8080 (Host 8082) | Kullanıcı sepeti ve ürün ekleme API'si |
+| **Orders** | Java 25 / Spring Boot | 8080 (Host 8083) | Sipariş oluşturma ve asenkron kuyruk yönetimi |
 | **Checkout** | Node.js / Express | 8080 (Host 8085) | Ödeme ve sipariş tamamlama orkestrasyonu |
 
 ---

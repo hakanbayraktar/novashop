@@ -6,7 +6,7 @@
 # ==============================================================================
 set -euo pipefail
 
-HARBOR_VERSION="v2.10.0"
+HARBOR_VERSION="v2.16.0"
 INSTALL_DIR="/opt/harbor"
 STUDENT_TAG="${1:-student01}"
 
@@ -29,7 +29,7 @@ echo "===> [2/5] Kurulum Dizini Hazırlanıyor (${INSTALL_DIR})..."
 sudo mkdir -p "${INSTALL_DIR}"
 cd /tmp
 
-INSTALLER_TAR="harbor-online-installer-${HARBOR_VERSION}.tgz"
+INSTALLER_TAR="harbor-online-installer-${HARBOR_VERSION}-$(dpkg --print-architecture).tgz"
 if [ ! -f "${INSTALLER_TAR}" ] || [ $(wc -c < "${INSTALLER_TAR}") -lt 1000000 ]; then
     echo "===> Harbor ${HARBOR_VERSION} paketi indiriliyor..."
     rm -f "${INSTALLER_TAR}"

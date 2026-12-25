@@ -4,7 +4,7 @@ networks:
 
 services:
   catalog:
-    image: ${CATALOG_IMAGE:-public.ecr.aws/aws-containers/retail-store-sample-catalog:1.6.2}
+    image: ${CATALOG_IMAGE:-public.ecr.aws/aws-containers/retail-store-sample-catalog:1.6.3}
     container_name: novashop-catalog-prod
     restart: unless-stopped
     networks:
@@ -35,7 +35,7 @@ services:
       start_period: 10s
 
   ui:
-    image: ${UI_IMAGE:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2}
+    image: ${UI_IMAGE:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3}
     container_name: novashop-ui-prod
     restart: unless-stopped
     depends_on:

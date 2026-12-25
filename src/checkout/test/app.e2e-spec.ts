@@ -31,7 +31,7 @@ describe('AppController (e2e)', () => {
   let redisContainer: StartedTestContainer;
 
   beforeAll(async () => {
-    redisContainer = await new GenericContainer('redis:6.0-alpine')
+    redisContainer = await new GenericContainer('redis:8.12.2-alpine')
       .withExposedPorts(6379)
       .withStartupTimeout(20000) // 20 seconds startup timeout
       .withWaitStrategy(Wait.forLogMessage('Ready to accept connections'))

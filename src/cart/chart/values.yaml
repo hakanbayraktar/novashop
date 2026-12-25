@@ -85,7 +85,7 @@ dynamodb:
   image:
     repository: public.ecr.aws/aws-dynamodb-local/aws-dynamodb-local
     pullPolicy: IfNotPresent
-    tag: "1.25.1"
+    tag: "3.3.2"
 
   service:
     type: ClusterIP

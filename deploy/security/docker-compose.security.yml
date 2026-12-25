@@ -2,7 +2,7 @@
 # Sistem Kaynak Bütçesi (PROFILES.md) Uyumlu
 services:
   sonarqube:
-    image: sonarqube:community
+    image: sonarqube:26.12.0.136340-community
     container_name: novashop-sonarqube
     ports:
       - "9000:9000"

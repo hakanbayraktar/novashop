@@ -46,11 +46,11 @@ sudo mkdir -p /opt/harbor
 
 # 2. Geçici dizine geçip Harbor Online Installer paketini indirin
 cd /tmp
-curl -fSLo harbor-online-installer-v2.10.0.tgz \
-  https://github.com/goharbor/harbor/releases/download/v2.10.0/harbor-online-installer-v2.10.0.tgz
+curl -fSLo harbor-online-installer-v2.16.0-amd64.tgz \
+  https://github.com/goharbor/harbor/releases/download/v2.16.0/harbor-online-installer-v2.16.0-amd64.tgz
 
 # 3. Paketi /opt dizinine açın (içerik /opt/harbor olarak açılır)
-sudo tar -xzf harbor-online-installer-v2.10.0.tgz -C /opt/
+sudo tar -xzf harbor-online-installer-v2.16.0-amd64.tgz -C /opt/
 cd /opt/harbor
 ```
 

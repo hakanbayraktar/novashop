@@ -9,3 +9,6 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
+    # 0.5 CPU ile Spring Boot yavaş açılır; erken 'unhealthy' sayılmasın
+    healthcheck:
+      start_period: 90s

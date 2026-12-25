@@ -2,7 +2,7 @@
 
 | Seviye | Profil / Araçlar | Açık Portlar |
 |---|---|---|
-| Başlangıç - Orta | Docker Engine, Docker Compose, Java 21, Spring Boot | 19001 / 8888 (UI) |
+| Başlangıç - Orta | Docker Engine, Docker Compose, Java 25, Spring Boot | 19001 / 8888 (UI) |
 
 ---
 
@@ -35,7 +35,7 @@ NovaShop mikroservis mimarisinde yer alan kullanıcı arayüzü (UI) servisini; 
 
 ```mermaid
 graph TD
-    Developer([Geliştirici / İstemci]) -->|HTTP Host Port :8888| UI_Container[NovaShop UI Konteyneri<br/>Java 21 / Spring Boot 3<br/>Non-Root appuser:1000<br/>Dahili Konteyner Portu: 8080]
+    Developer([Geliştirici / İstemci]) -->|HTTP Host Port :8888| UI_Container[NovaShop UI Konteyneri<br/>Java 25 / Spring Boot 3<br/>Non-Root appuser:1000<br/>Dahili Konteyner Portu: 8080]
 
     subgraph Docker Host
         subgraph Isolated Bridge Network: ui_default
@@ -91,7 +91,7 @@ Bu dosya iki temel aşamadan (`stage`) oluşur:
 
 | Aşama | Kod Bloğu / Direktif | Görevi ve Önemi |
 | :--- | :--- | :--- |
-| **Aşama 1: Builder** | `FROM public.ecr.aws/amazonlinux/amazonlinux:2023 AS build-env` | Derleme ortamı hazırlanır. Maven ve JDK 21 kurulur. |
+| **Aşama 1: Builder** | `FROM public.ecr.aws/amazonlinux/amazonlinux:2023 AS build-env` | Derleme ortamı hazırlanır. Maven ve JDK 25 kurulur. |
 | **Önbellek Optimizasyonu** | `COPY pom.xml .` <br/> `RUN ./mvnw dependency:go-offline -B -q` | Kaynak kod değişse bile bağımlılıkların her seferinde yeniden indirilmesi önlenir (Docker Layer Cache). |
 | **Paketleme** | `COPY ./src ./src` <br/> `RUN ./mvnw -DskipTests package -q` | Uygulama derlenir ve çalıştırılabilir `/app.jar` üretilir. |
 | **Aşama 2: Runtime** | `FROM public.ecr.aws/amazonlinux/amazonlinux:2023` | Sıfırdan temiz bir taban imaj açılır. **Maven ve kaynak kodlar burada yer almaz.** Yalnızca JRE yüklenir. |
@@ -261,11 +261,11 @@ docker rmi novashop-ui:v0.1.0 2>/dev/null || true
 
 Gerçek kurumsal projelerde 1 GB boyutundaki Java/Spring Boot imajları; ağ transfer süresini uzatır, CI/CD pipeline'larını yavaşlatır ve güvenlik taramalarında (Trivy/Clair) gereksiz işletim sistemi paketlerinden ötürü yüksek CVE riski doğurur.
 
-#### 1. Neden Standart İmaj 1.16 GB Civarındaydı?
-Standart `Dockerfile` incelendiğinde çalışma zamanı (runtime) için tam bir `amazonlinux:2023` dağıtımı üzerine `java-21-amazon-corretto-headless`, `shadow-utils` ve `curl-full` paketleri DNF ile kurulmaktadır. Asıl uygulama JAR dosyası yalnızca **~60 MB** olmasına rağmen, işletim sistemi ve paket yöneticisi kalıntılarıyla birlikte imaj boyutu **~1.16 GB**'a ulaşır.
+#### 1. Neden Standart İmaj 1.23 GB Civarındaydı?
+Standart `Dockerfile` incelendiğinde çalışma zamanı (runtime) için tam bir `amazonlinux:2023` dağıtımı üzerine `java-25-amazon-corretto-headless`, `shadow-utils` ve `curl-full` paketleri DNF ile kurulmaktadır. Asıl uygulama JAR dosyası yalnızca **~60 MB** olmasına rağmen, işletim sistemi ve paket yöneticisi kalıntılarıyla birlikte imaj boyutu **~1.23 GB**'a ulaşır.
 
 #### 2. Çözüm: Hafifletilmiş JRE Runtime (Alpine Temurin) ile Multi-Stage Build
-Derleme aşamasını (`build-env`) koruyup, çalışma aşamasında (runtime) sadece Java çalıştırma ortamını içeren hafif bir Alpine tabanı (`eclipse-temurin:21-jre-alpine`) kullanarak imajı **~129 MB indirme (registry transfer) / ~400 MB disk boyutuna** indirebilirsiniz.
+Derleme aşamasını (`build-env`) koruyup, çalışma aşamasında (runtime) sadece Java çalıştırma ortamını içeren hafif bir Alpine tabanı (`eclipse-temurin:25.0.5_8-jre-alpine`) kullanarak imajı **~129 MB indirme (registry transfer) / ~436 MB disk boyutuna** indirebilirsiniz.
 
 **Optimize Edilmiş Dockerfile (`src/ui/Dockerfile.optimized`):**
 ```dockerfile
@@ -274,7 +274,7 @@ FROM public.ecr.aws/amazonlinux/amazonlinux:2023 AS build-env
 
 RUN dnf --setopt=install_weak_deps=False install -q -y \
     maven \
-    java-21-amazon-corretto-headless \
+    java-25-amazon-corretto-headless \
     which tar gzip \
     && dnf clean all
 
@@ -289,7 +289,7 @@ RUN ./mvnw -DskipTests package -q && \
     mv /target/ui-0.0.1-SNAPSHOT.jar /app.jar
 
 # Aşama 2: Hafif Üretim Aşaması (Lightweight Alpine JRE)
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25.0.5_8-jre-alpine
 
 # Actuator sağlık denetimi için curl ve non-root kullanıcı
 RUN apk add --no-cache curl && \
@@ -324,8 +324,8 @@ docker images | grep novashop-ui
 *Sonuç Karşılaştırması:*
 | İmaj Adı | Disk Boyutu | İndirme / İçerik Boyutu (Registry Transfer) | Tasarruf |
 | :--- | :--- | :--- | :--- |
-| `novashop-ui:v0.1.0` (Orijinal) | **~1.16 GB** | ~417 MB | Referans |
-| `novashop-ui:optimized` (Alpine JRE) | **~400 MB** | **~129 MB** | **~%66 Daha Hızlı & Küçük** 🚀 |
+| `novashop-ui:v0.1.0` (Orijinal) | **~1.23 GB** | ~414 MB | Referans |
+| `novashop-ui:optimized` (Alpine JRE) | **~436 MB** | **~129 MB** | **~%65 Daha Hızlı & Küçük** 🚀 |
 
 #### 4. Optimize İmajı Test Edin:
 ```bash

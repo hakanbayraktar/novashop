@@ -2,7 +2,7 @@
 # Sistem Kaynak Bütçesi (PROFILES.md) Uyumlu: Hafif Jenkins Dağıtımı
 services:
   jenkins:
-    image: jenkins/jenkins:lts-jdk21
+    image: jenkins/jenkins:2.580.3-lts-jdk21
     container_name: novashop-jenkins
     user: root
     ports:

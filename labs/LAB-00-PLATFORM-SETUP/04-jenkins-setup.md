@@ -43,13 +43,13 @@ cd ~/novashop/infra/jenkins
 
 ### Adım 2: Docker Compose Dosyasını Hazırlama
 
-Jenkins LTS (JDK 17) imajını kullanan ve host Docker motoruna doğrudan erişebilen `docker-compose.yml` dosyasını oluşturun:
+Jenkins LTS (JDK 21) imajını kullanan ve host Docker motoruna doğrudan erişebilen `docker-compose.yml` dosyasını oluşturun:
 
 ```bash
 cat << 'COMPOSE_EOF' > docker-compose.yml
 services:
   jenkins:
-    image: jenkins/jenkins:lts-jdk17
+    image: jenkins/jenkins:2.580.3-lts-jdk21
     container_name: jenkins
     restart: always
     user: root # Docker soketine erişebilmek ve araç kurabilmek için

@@ -1,18 +1,18 @@
 [tools]
-java = "21"
-node = "22"
-terraform = "1.14"
-kubectl = "1.34"
-helm = "3.19"
+java = "25"
+node = "26"
+terraform = "1.17"
+kubectl = "1.37"
+helm = "4.3"
 helmfile = "1.2"
 awscli = "latest"
 jq = "latest"
 maven = "3.9"
-go = "1.25"
+go = "1.26"
 tflint = "latest"
 
 [tools."ubi:kubernetes-sigs/kind"]
-version = "0.31"
+version = "0.33"
 
 [tools."ubi:tilt-dev/tilt"]
 version = "0.36"

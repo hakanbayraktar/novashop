@@ -39,7 +39,7 @@ services:
 
   # nosemgrep: yaml.docker-compose.security.writable-filesystem-service.writable-filesystem-service
   catalog-db:
-    image: mariadb:10.9
+    image: mariadb:12.3.4
     hostname: catalog-db
     restart: always
     security_opt:
@@ -55,7 +55,7 @@ services:
       test:
         [
           "CMD",
-          "mysqladmin",
+          "mariadb-admin",
           "ping",
           "-h",
           "localhost",
@@ -70,7 +70,7 @@ services:
 
   # OpenSearch for product search
   opensearch:
-    image: opensearchproject/opensearch:3.5.0
+    image: opensearchproject/opensearch:3.10.1
     hostname: opensearch
     restart: always
     environment:

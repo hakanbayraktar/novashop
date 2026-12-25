@@ -43,7 +43,7 @@ graph TD
     
     subgraph AWS VPC 10.0.0.0/16
         subgraph Public Subnet 10.0.1.0/24
-            Nginx -->|HTTP :8888 Yerel Loopback| UI[NovaShop UI Storefront<br/>Java 21 Spring Boot<br/>Port: 8080]
+            Nginx -->|HTTP :8888 Yerel Loopback| UI[NovaShop UI Storefront<br/>Java 25 Spring Boot<br/>Port: 8080]
             
             subgraph Docker Bridge Network novashop-tier-net
                 UI -->|HTTP :8080 Dahili Ağ| Catalog[Catalog Service<br/>Go Gin<br/>Port: 8080]
@@ -198,8 +198,8 @@ docker compose -f docker-compose.prod.yml ps
 *Beklenen çıktı (yaklaşık 20-30 saniye sonra):*
 ```text
 NAME                   IMAGE                                                  STATUS                    PORTS
-novashop-catalog-prod  .../retail-store-sample-catalog:1.6.2                  Up (healthy)
-novashop-ui-prod       .../retail-store-sample-ui:1.6.2                       Up (healthy)              127.0.0.1:8888->8080/tcp
+novashop-catalog-prod  .../retail-store-sample-catalog:1.6.3                  Up (healthy)
+novashop-ui-prod       .../retail-store-sample-ui:1.6.3                       Up (healthy)              127.0.0.1:8888->8080/tcp
 ```
 
 **Katalog Servisi Loglarını ve Veritabanı Bağlantısını Kontrol Edin:**
@@ -283,7 +283,7 @@ Hatalı bir imaj dağıtıldığında veya acil geri dönüş gerektiğinde haz�
 *Beklenen çıktı:*
 ```text
 === NovaShop Acil Rollback Başlatılıyor ===
-Geri dönülecek stabil UI imajı: public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2
+Geri dönülecek stabil UI imajı: public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3
 Rollback tamamlandı. Konteyner durumu:
 novashop-ui-prod ... Up (healthy)
 ```

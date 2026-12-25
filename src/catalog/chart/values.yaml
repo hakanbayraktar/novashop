@@ -98,7 +98,7 @@ mysql:
   image:
     repository: public.ecr.aws/docker/library/mysql
     pullPolicy: IfNotPresent
-    tag: "8.0"
+    tag: "9.7.4"
 
   service:
     type: ClusterIP
@@ -126,7 +126,7 @@ opensearch:
   image:
     repository: opensearchproject/opensearch
     pullPolicy: IfNotPresent
-    tag: "3.5.0"
+    tag: "3.10.1"
 
   service:
     type: ClusterIP

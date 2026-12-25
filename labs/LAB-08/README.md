@@ -32,14 +32,27 @@ Bu laboratuvar tek başına (standalone) çalıştırılabilir. Gerekli SonarQub
 cd ~/novashop
 ```
 
+Linux çekirdek Elasticsearch bellek sınırını kontrol edin:
+
 ```bash
-# 1. Linux çekirdek Elasticsearch bellek sınırını ayarlayın:
+sysctl -n vm.max_map_count
+```
+
+Değer 524288 veya daha büyükse (Ubuntu 26.04'te varsayılan 1048576) sonraki komutu atlayın. Yalnız daha küçükse yükseltin:
+
+```bash
 sudo sysctl -w vm.max_map_count=524288
+```
 
-# 2. SonarQube ve PostgreSQL servislerini arka planda başlatın:
+SonarQube ve PostgreSQL servislerini arka planda başlatın:
+
+```bash
 docker compose -f infra/sonarqube/docker-compose.yml up -d
+```
 
-# 3. Servisin hazır oluşunu kontrol edin (ilk açılış 45-60 saniye sürebilir):
+Servisin hazır oluşunu kontrol edin (ilk açılış birkaç dakika sürebilir):
+
+```bash
 curl -s http://127.0.0.1:19000/api/system/status || echo "SonarQube başlatılıyor..."
 ```
 
@@ -154,7 +167,7 @@ docker run --rm -v $(pwd):/src aquasec/trivy:0.77.0 fs --scanners secret --offli
 
 ##### B. Maven ile Statik Analizi Çalıştırma
 
-**Yöntem 1: Yerel Maven İle (Java 21 yüklüyse):**
+**Yöntem 1: Yerel Maven İle (Java 25 yüklüyse):**
 ```bash
 cd src/ui
 ./mvnw clean verify sonar:sonar \
@@ -170,7 +183,7 @@ cd ../..
 ```bash
 docker run --rm --network host \
   -v $(pwd):/usr/src/novashop -w /usr/src/novashop/src/ui \
-  maven:3.9-eclipse-temurin-21 \
+  maven:3.9-eclipse-temurin-25 \
   mvn clean verify sonar:sonar \
     -Dsonar.projectKey=novashop-ui \
     -Dsonar.projectName='NovaShop UI' \
@@ -201,7 +214,8 @@ docker run --rm --network host \
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
      aquasec/trivy:0.77.0 image --severity HIGH,CRITICAL --exit-code 1 novashop-ui:v0.1.0
    ```
-*Açıklama:* Eğer imajda düzeltilmemiş kritik seviyeli bir CVE açığı varsa komut `1` koduyla sonlanır ve dağıtım engellenir.
+*Açıklama:* İmajda `HIGH` veya `CRITICAL` seviyeli bir CVE varsa komut `1` koduyla sonlanır ve dağıtım engellenir.  
+*Beklenen çıktı:* Bu imajda kapı `1` döner; Spring Boot 3.5 / Spring Framework 6.2 için açık kaynak yaması yayımlanmamış bulgular listelenir (CVE veritabanı güncellendikçe sayı değişir).
 
 ---
 
@@ -214,8 +228,8 @@ Uygulamanın içerdiği tüm açık kaynak kütüphaneleri, sürümleri ve lisan
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $(pwd):/out \
   anchore/syft:v1.58.0 novashop-ui:v0.1.0 -o cyclonedx-json=/out/sbom.json
 
-# İlk 25 satırı inceleyin:
-head -n 25 sbom.json
+# Dosya tek satırdır; ilk 25 satırlık okunur görünümü inceleyin:
+jq . sbom.json | head -n 25
 ```
 *Açıklama:* Üretilen `sbom.json` dosyası denetim, uyumluluk (compliance) ve tedarik zinciri güvenliği (Supply Chain Security) kanıtı olarak saklanır.
 

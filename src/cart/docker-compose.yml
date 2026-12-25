@@ -12,7 +12,7 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp:rw,noexec,nosuid
+      - /tmp:rw,exec,nosuid
     environment:
       - SERVER_TOMCAT_ACCESSLOG_ENABLED=true
       - RETAIL_CART_PERSISTENCE_PROVIDER=dynamodb
@@ -34,7 +34,7 @@ services:
         condition: service_healthy
 
   carts-db:
-    image: amazon/dynamodb-local:1.20.0
+    image: amazon/dynamodb-local:3.3.2
     hostname: carts-db
     restart: always
     cap_drop:
@@ -47,7 +47,7 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp:rw,noexec,nosuid
+      - /tmp:rw,exec,nosuid
     healthcheck:
       test: ["CMD-SHELL", "exit 0"]
       interval: 5s

@@ -48,7 +48,7 @@ public class OrderServicePostgresTests {
   private Integer port;
 
   static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-    "postgres:17.2"
+    "postgres:19.0"
   );
 
   @BeforeAll

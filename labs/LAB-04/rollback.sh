@@ -11,7 +11,7 @@ if [ -f ".env" ]; then
     set +a
 fi
 
-PREV_UI_IMAGE="${1:-${PREV_UI_IMAGE:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2}}"
+PREV_UI_IMAGE="${1:-${PREV_UI_IMAGE:-public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.3}}"
 
 echo "=== NovaShop Acil Rollback Başlatılıyor ==="
 echo "Geri dönülecek stabil UI imajı: ${PREV_UI_IMAGE}"

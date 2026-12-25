@@ -68,7 +68,7 @@ Herhangi bir harici `.env` dosyasına ihtiyaç duymayan, kendi kendine yeten (se
 cat << 'COMPOSE_EOF' > docker-compose.yml
 services:
   sonarqube:
-    image: sonarqube:community
+    image: sonarqube:26.12.0.136340-community
     container_name: sonarqube
     restart: always
     depends_on:
@@ -89,7 +89,7 @@ services:
         hard: 65536
 
   sonarqube_db:
-    image: postgres:15-alpine
+    image: postgres:18.7-alpine
     container_name: sonarqube-db
     restart: always
     environment:
@@ -97,7 +97,7 @@ services:
       - POSTGRES_PASSWORD=sonar_secure_pass_454
       - POSTGRES_DB=sonar
     volumes:
-      - sonarqube_db_data:/var/lib/postgresql/data
+      - sonarqube_db_data:/var/lib/postgresql
 
 volumes:
   sonarqube_data:

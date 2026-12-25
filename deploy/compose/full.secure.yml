@@ -10,6 +10,8 @@ services:
   ui:
     cpus: "0.50"
     pids_limit: 128
+    healthcheck:
+      start_period: 180s
     read_only: true
     environment:
       RETAIL_UI_CHAT_ENABLED: "false"
@@ -19,35 +21,44 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
   catalog-db:
-    image: mariadb:10.9@sha256:56710811b0b96233ef84f4982d3337d88d3aa46a68f3fcb2853b94e1d04ea25c
+    image: mariadb:12.3.4@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
     cpus: "0.50"
     mem_limit: 384m
   carts-db:
-    image: amazon/dynamodb-local:1.20.0@sha256:1ed00881c937310f68f1e556b016af4f3bde711673ced3fbee355941b4c92151
+    image: amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
     cpus: "0.25"
     mem_limit: 256m
   checkout-redis:
-    image: redis:6.0-alpine@sha256:2b35fc7d2908e25aa6aa197f97882c8a67829d3b106ad5ea5c8028f816f26aa8
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     cpus: "0.25"
     mem_limit: 128m
   orders-db:
-    image: postgres:16.1@sha256:09f23e02d76670d3b346a3c00aa33a27cf57aab8341eedfcdaed41459d14f5c4
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     cpus: "0.50"
     mem_limit: 384m
   rabbitmq:
-    image: rabbitmq:3-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    image: rabbitmq:4.4.2-management@sha256:55a4d0c7057da93a9888eaba861745a673c863b6fd161e2bb01f0de4802c1df5
     cpus: "0.50"
     mem_limit: 384m
   opensearch:
-    image: opensearchproject/opensearch:3.5.0@sha256:dbb01641baadae5104e18acd888bf05e8fdd9af3567fd30624a76ba3e5a31dec
+    image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
     cpus: "0.50"
-    mem_limit: 768m
+    mem_limit: 1g
+    # 0.5 CPU ile ilk açılış 5 dakikayı bulabilir
+    healthcheck:
+      start_period: 420s
   cart:
     cpus: "0.50"
     mem_limit: 384m
+    # 0.5 CPU ile Spring Boot yavaş açılır; erken 'unhealthy' sayılmasın
+    healthcheck:
+      start_period: 180s
   checkout:
     cpus: "0.50"
     mem_limit: 256m
   orders:
     cpus: "0.50"
     mem_limit: 384m
+    # 0.5 CPU ile Spring Boot yavaş açılır; erken 'unhealthy' sayılmasın
+    healthcheck:
+      start_period: 180s

@@ -40,7 +40,7 @@ public class DynamoDBCartServiceIntegrationTest extends AbstractServiceTests {
 
   @Container
   static DynamoDBContainer dynamodbContainer = new DynamoDBContainer(
-    DockerImageName.parse("amazon/dynamodb-local:1.20.0")
+    DockerImageName.parse("amazon/dynamodb-local:3.3.2")
   );
 
   @DynamicPropertySource

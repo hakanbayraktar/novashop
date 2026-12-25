@@ -102,7 +102,7 @@ postgresql:
   image:
     repository: public.ecr.aws/docker/library/postgres
     pullPolicy: IfNotPresent
-    tag: "16.1"
+    tag: "19.0"
 
   service:
     type: ClusterIP
@@ -131,7 +131,7 @@ rabbitmq:
   image:
     repository: "public.ecr.aws/docker/library/rabbitmq"
     pullPolicy: IfNotPresent
-    tag: "3-management"
+    tag: "4.2.9-management"
 
   service:
     type: ClusterIP
