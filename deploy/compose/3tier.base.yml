@@ -1,0 +1,5 @@
+# NovaShop 3-Tier temel tanımı: UI ve Catalog (veritabanı ve arama ile birlikte).
+# scripts/compose-3tier.sh tarafından 3tier.secure.yml ile birlikte kullanılır.
+include:
+  - ../../src/ui/docker-compose.yml
+  - ../../src/catalog/docker-compose.yml

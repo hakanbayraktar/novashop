@@ -11,15 +11,14 @@ echo "ℹ️ Geri dönülecek kararlı sürüm: ${TARGET_TAG}"
 
 cd "$REPO_ROOT"
 
-if command -v docker >/dev/null 2>&1; then
-    echo "1. Hatalı konteynerler durduruluyor ve kararlı sürüme dönülüyor..."
-    NOVASHOP_UI_TAG="$TARGET_TAG" docker compose -p novashop-3tier \
-      -f src/ui/docker-compose.yml \
-      -f deploy/compose/3tier.secure.yml \
-      up -d --wait --remove-orphans
-    echo "✅ Rollback tamamlandı: Stabil sürüm ($TARGET_TAG) devreye alındı."
-else
-    echo "ℹ️ Bilgi: Docker CLI mevcut değil; rollback simülasyonu tamamlandı."
+if ! docker image inspect "novashop-ui:${TARGET_TAG}" >/dev/null 2>&1; then
+    echo "❌ HATA: novashop-ui:${TARGET_TAG} imajı bu sunucuda yok; rollback yapılamadı." >&2
+    exit 1
 fi
+
+echo "1. Kararlı sürüme dönülüyor..."
+NOVASHOP_UI_TAG="$TARGET_TAG" bash "$SCRIPT_DIR/compose-3tier.sh" deploy
+echo "$TARGET_TAG" > .prev_ui_tag
+echo "✅ Rollback tamamlandı: Stabil sürüm ($TARGET_TAG) devreye alındı."
 
 echo "=== [NovaShop 3-Tier] Rollback Süreci Başarıyla Sonuçlandı ==="
