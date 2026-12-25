@@ -75,23 +75,39 @@ graph TD
 
 ### Adımlar
 
+Komutlar proje kök klasöründe çalışır:
+
+```bash
+cd ~/novashop
+```
+
 #### 1. Argo CD'yi Kubernetes Kümesine Kurma
 
-**Seçenek 1 (Önerilen — Otomatik Tek Komutla Kurulum):**
-Tüm kurulumu, olası NodePort 30080 çakışma temizliğini, port yönlendirmesini ve GitOps Application dağıtımını tek seferde çalıştırmak için:
+**Seçenek 1: tek komutla kurulum**
+
+Betik Argo CD'yi kurar, eski `novashop-ui` servisini temizler, Application'ı uygular ve `18082` port yönlendirmesini başlatır. Bu seçenekte 2. adımdaki `port-forward` komutunu ve 3. adımı atlayın.
+
 ```bash
 bash scripts/deploy-argocd.sh
 ```
 
-**Seçenek 2 (Adım Adım Manuel Kurulum):**
-Argo CD için özel isim alanı oluşturun ve resmi kurulum manifestolarını uygulayın:
+**Seçenek 2: adım adım kurulum**
+
+Argo CD için namespace açın:
 
 ```bash
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-# Not: Argo CD CRD'lerinin 256KB limitini aşmaması ve çakışmaları ezmesi için --server-side ve --force-conflicts kullanılır:
-kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+```
 
-# Pod'ların hazır duruma gelmesini bekleyin (yaklaşık 1-2 dakika)
+Resmi kurulum manifestosunu uygulayın. CRD'ler 256 KB sınırını aştığı için `--server-side` kullanılır:
+
+```bash
+kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+```
+
+Sunucunun hazır olmasını bekleyin (yaklaşık 2 dakika):
+
+```bash
 kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
 ```
 *Beklenen çıktı:* `deployment.apps/argocd-server condition met`.
@@ -103,9 +119,7 @@ kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -
 Argo CD web paneline erişmek için başlangıç admin şifresini çekin:
 
 ```bash
-# Otomatik üretilen başlangıç parolasını çöz
-ARGOCD_PASS=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d)
-echo "Argo CD Admin Parolası: $ARGOCD_PASS"
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
 ```
 
 ##### Model A: Doğrudan Port-Forward (Cockpit & Yerel Port 18082)
@@ -128,9 +142,11 @@ Nginx ters vekili `18082` portunu dış dünyaya taşır:
 LAB-06'da yapılan manuel Helm kurulumunun NodePort `30080` portunu kilitlemesini önlemek için önce eski manuel servisi temizleyin:
 
 ```bash
-# LAB-06 manuel Helm kurulumundan kalan çakışan servisi temizle (NodePort 30080'i serbest bırakır):
 helm uninstall novashop -n novashop 2>/dev/null || true
-kubectl delete svc novashop-ui -n novashop --ignore-not-found 2>/dev/null || true
+```
+
+```bash
+kubectl delete svc novashop-ui -n novashop --ignore-not-found
 ```
 
 Ardından hazır GitOps manifestosunu uygulayın:
@@ -147,54 +163,151 @@ kubectl apply -f deploy/gitops/application.yaml
 
 #### 4. Senkronizasyon Durumunu Doğrulama
 
-Argo CD uygulamasının senkronize (`Synced`) ve sağlıklı (`Healthy`) duruma geçtiğini kontrol edin:
+Argo CD'nin Git'teki manifestoları kümeye uygulamasını bekleyin:
+
+```bash
+kubectl wait --for=jsonpath='{.status.sync.status}'=Synced --timeout=600s application/novashop-ui-gitops -n argocd
+```
+
+Pod'ların hazır olmasını bekleyin. 2 CPU'lu bir sunucuda image'ların çekilmesi ve Java servislerinin açılması yaklaşık 5 dakika sürer.
+
+```bash
+kubectl wait --for=jsonpath='{.status.health.status}'=Healthy --timeout=900s application/novashop-ui-gitops -n argocd
+```
+
+Uygulamanın durumuna bakın:
 
 ```bash
 kubectl get application novashop-ui-gitops -n argocd -o wide
 ```
 *Beklenen çıktı:*
 ```text
-NAME                  SYNC STATUS   HEALTH STATUS   REVISION
-novashop-ui-gitops    Synced        Healthy         ...
+NAME                 SYNC STATUS   HEALTH STATUS   REVISION   PROJECT
+novashop-ui-gitops   Synced        Healthy         ...        default
 ```
+
+Arayüzde **Applications** ekranında `novashop-ui-gitops` kartını (1) açın; kartta `Healthy` ve `Synced` yazar.
+
+![Applications listesi](images/02-applications.png)
+
+Uygulama ekranında üstteki `APP HEALTH` ve `SYNC STATUS` alanları (1) durumu, ağaç ise Git'ten oluşturulan kaynakları (2) gösterir.
+
+![Uygulama ağacı](images/03-uygulama-agaci.png)
 
 ---
 
 #### 5. Configuration Drift ve Self-Healing Testi
 
-Canlı kümede izinsiz bir manuel müdahale simüle edin (örneğin bir geliştirici `kubectl` ile replica sayısını değiştirsin):
+Git'te 1 olan replica sayısını elle 5 yapın:
 
 ```bash
-# 1. Manuel olarak replica sayısını 5'e çıkarın (Git'te 1 olarak tanımlı):
 kubectl scale deployment novashop-ui -n novashop --replicas=5
+```
 
-# 2. Canlı durumu anlık izleyin:
+Argo CD'nin değeri geri almasını bekleyin:
+
+```bash
+kubectl wait --for=jsonpath='{.spec.replicas}'=1 --timeout=120s deployment/novashop-ui -n novashop
+```
+
+```bash
+kubectl rollout status deployment/novashop-ui -n novashop --timeout=180s
+```
+
+Deployment'ın durumuna bakın:
+
+```bash
 kubectl get deployment novashop-ui -n novashop
 ```
-*Beklenen çıktı (birkaç saniye içinde):*
+*Beklenen çıktı (`AGE` sizde farklı olur):*
 ```text
 NAME          READY   UP-TO-DATE   AVAILABLE   AGE
-novashop-ui   1/1     1            1           3m
+novashop-ui   1/1     1            1           5m
 ```
-*Açıklama:* Argo CD kümedeki sapmayı (Drift) derhal fark etmiş ve `selfHeal: true` kuralı gereğince replica sayısını zorla Git'te tanımlı olan `1` değerine geri döndürmüştür!
+
+`selfHeal: true` olduğu için Argo CD sapmayı görür ve replica sayısını Git'teki değere döndürür. Arayüzde uygulama ekranındayken **SYNC STATUS** (1) düğmesine tıklayın.
+
+![Sync Status düğmesi](images/04-sync-status.png)
+
+Açılan panelde `INITIATED BY` satırında `automated sync policy` (2) yazar; son senkronizasyonu kimse elle başlatmamıştır.
+
+![Self-heal sonrası senkronizasyon](images/05-self-heal.png)
 
 ---
 
 #### 6. GitOps Yöntemiyle Rollback (Geri Alma)
 
-Geleneksel `kubectl rollout undo` yerine GitOps standardında geri alma **Git geçmişi üzerinden** yapılır:
+GitOps'ta geri alma `kubectl rollout undo` ile değil, Git commit'ini geri alarak yapılır. Bu adım Git'e yazar; bunun için **kendi GitHub fork'unuz gerekir** (sunucu testi yapılmadı).
+
+GitHub'da `hakanbayraktar/novashop` reposunu fork edin ve fork'u ayrı bir klasöre klonlayın:
 
 ```bash
-# 1. Yapılan hatalı commit'i geri al (revert)
-git revert HEAD --no-edit
-
-# 2. Değişikliği repoya push et
-git push gitlab main  # veya git push origin main
-
-# 3. Argo CD'nin yeni durumu canlı kümeye otomatik yansıtmasını izle
-kubectl rollout status deployment/novashop-ui -n novashop
+git clone https://github.com/<KULLANICI>/novashop.git ~/novashop-fork
 ```
-*Açıklama:* Bu sayede kimin, ne zaman ve hangi sebeple geri alma yaptığı Git denetim izinde (Audit Log) kalıcı ve şeffaf olarak saklanır.
+
+```bash
+cd ~/novashop-fork
+```
+
+Yeni bir sunucuda Git kimliği tanımlı değildir; commit için tanımlayın:
+
+```bash
+git config user.name "<Ad Soyad>"
+```
+
+```bash
+git config user.email "<E-posta>"
+```
+
+Application'ı fork'unuza yönlendirin:
+
+```bash
+sed -i 's#hakanbayraktar/novashop#<KULLANICI>/novashop#' deploy/gitops/application.yaml
+```
+
+```bash
+kubectl apply -f deploy/gitops/application.yaml
+```
+
+UI replica sayısını 2 yapın:
+
+```bash
+sed -i '/^ui:/,/replicaCount:/ s/replicaCount: 1/replicaCount: 2/' charts/novashop/values.yaml
+```
+
+```bash
+git commit -am "ui replica 2"
+```
+
+```bash
+git push origin main
+```
+
+Argo CD repoyu yaklaşık 3 dakikada bir okur:
+
+```bash
+kubectl wait --for=jsonpath='{.spec.replicas}'=2 --timeout=600s deployment/novashop-ui -n novashop
+```
+
+Şimdi değişikliği geri alın:
+
+```bash
+git revert HEAD --no-edit
+```
+
+```bash
+git push origin main
+```
+
+```bash
+kubectl wait --for=jsonpath='{.spec.replicas}'=1 --timeout=600s deployment/novashop-ui -n novashop
+```
+
+```bash
+cd ~/novashop
+```
+
+Kimin, ne zaman geri alma yaptığı Git geçmişinde kalır.
 
 ---
 
@@ -208,7 +321,7 @@ bash scripts/verify/verify-lab-09.sh
 *Beklenen çıktı:*
 ```text
 === [LAB-09] ArgoCD GitOps Doğrulama Başlatılıyor ===
-✅ ArgoCD Application manifesti bulundu.
+✅ ArgoCD Application manifesti bulundu: /home/<KULLANICI_ADI>/novashop/deploy/gitops/application.yaml
 ✅ Otomatik drift düzeltme (selfHeal: true) aktif.
 ✅ Yetim kaynak temizleme (prune: true) aktif.
 ✅ Hedef kubernetes namespace: novashop.
@@ -240,14 +353,34 @@ bash scripts/verify/verify-lab-09.sh
 
 ---
 
-### Cleanup / Rollback
+### Temizlik
+
+Application'ı silin; finalizer, oluşturduğu kaynakları da siler:
 
 ```bash
-# 1. Argo CD uygulamasını ve oluşturduğu kaynakları silin
 kubectl delete application novashop-ui-gitops -n argocd
+```
 
-# 2. Argo CD isim alanını temizleyin
+Port yönlendirmesini kapatın:
+
+```bash
+pkill -f "port-forward svc/argocd-server"
+```
+
+Argo CD'yi, CRD ve ClusterRole'leriyle birlikte kaldırın:
+
+```bash
+kubectl delete -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+```
+
+```bash
 kubectl delete namespace argocd novashop
+```
+
+6. adımı uyguladıysanız fork klasörünü silin:
+
+```bash
+rm -rf ~/novashop-fork
 ```
 
 ---

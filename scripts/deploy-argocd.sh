@@ -15,7 +15,7 @@ fi
 
 echo "===> [1/4] Argo CD Namespace ve Manifestoları Kuruluyor..."
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
 
 echo "===> [2/4] Argo CD Sunucusunun Hazır Olması Bekleniyor..."
 kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
