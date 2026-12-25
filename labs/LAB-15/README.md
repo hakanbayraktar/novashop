@@ -301,6 +301,8 @@ Aynı formu yeniden açın. Bu kez işlem `(1)` alanında `apply` seçin ve yeş
 
 Buradan sonra bir şeye basmanız gerekmez. **Actions** sayfasında 01 bitince 02, o bitince 03 başlar. En uzun bölüm EKS cluster'ının kurulmasıdır.
 
+![Üç workflow'un sırayla tamamlanması](images/06-uc-workflow.png)
+
 `plan` ve `destroy` çalıştırdığınızda listede 02 ve 03 gri **skipped** olarak görünür; bu normaldir.
 
 ### 8. Cluster'a terminalden bağlanın
@@ -351,6 +353,10 @@ echo http://$ALB
 
 5. adımı yaptıysanız mağaza `https://novashop1.<BASE_DOMAIN>` adresinde de açılır. **03** çalışmasının özet sayfasında bütün bağlantılar listelenir.
 
+![03 workflow'unun özetindeki bağlantılar](images/07-ozet-baglantilar.png)
+
+![EKS üzerinde çalışan mağaza](images/08-magaza.png)
+
 Grafana'da görecek veri oluşsun diye mağazada birkaç sayfa gezin: **Catalog**, bir ürün, **Add to Cart**, **Checkout**.
 
 ### 10. Grafana panellerini inceleyin
@@ -364,6 +370,8 @@ kubectl port-forward -n monitoring svc/grafana 3000:80
 Komutu uzak bir sunucuda çalıştırıyorsanız kendi bilgisayarınızdan o sunucuya `ssh -L 3000:localhost:3000 <KULLANICI>@<SUNUCU_IP>` ile bağlanın.
 
 **Email or username** `(1)` alanına `admin`, **Password** `(2)` alanına `infra/monitoring/06-grafana.yaml` dosyasındaki `GF_SECURITY_ADMIN_PASSWORD` değerini yazıp **Log in** `(3)` düğmesine basın.
+
+![Grafana giriş ekranı](images/09-grafana-giris.png)
 
 Soldan **Dashboards** `(1)` sayfasını ve **NovaShop** `(2)` klasörünü açın. Üç panel hazır gelir.
 
@@ -383,6 +391,8 @@ Soldan **Dashboards** `(1)` sayfasını ve **NovaShop** `(2)` klasörünü açı
 kubectl port-forward -n monitoring svc/prometheus 9090:9090
 ```
 
+![Prometheus alarm kuralları](images/12-prometheus-alarmlar.png)
+
 | Alarm | Ne zaman çalışır |
 |---|---|
 | `NodeHighCpuUsage` | Node CPU kullanımı 3 dakika boyunca %85'in üzerinde |
@@ -390,6 +400,8 @@ kubectl port-forward -n monitoring svc/prometheus 9090:9090
 | `KubeletScrapeDown` | Bir node'dan 2 dakika metrik gelmiyor |
 | `ContainerHighMemoryUsage` | Container, bellek limitinin %90'ını aştı |
 | `NovaShopServiceDown` | NovaShop pod'u 1 dakika metrik vermiyor |
+
+Kurulum yeni bittiyse bazı alarmlar kısa süre **Pending** görünebilir. Hepsi yeşil (**Inactive**) olmalıdır.
 
 ### 12. Kibana'da log'ları arayın
 
@@ -399,13 +411,15 @@ kubectl port-forward -n monitoring svc/prometheus 9090:9090
 kubectl port-forward -n logging svc/kibana 5601:5601
 ```
 
-Sol menüden **Discover** `(1)` sayfasını açın. **Kubernetes Logs** data view'i hazırdır. Arama kutusuna `(2)` şunu yazıp Enter'a basın:
+Sol menüden **Discover** sayfasını açın. Sayfa ES|QL sorgusuyla açılırsa sağ üstteki **Switch to Classic** düğmesine basın. **Data view** `(1)` alanında **Kubernetes Logs** seçili olmalıdır. Arama kutusuna `(2)` şunu yazıp Enter'a basın:
 
 ```text
 kubernetes.namespace_name : "novashop"
 ```
 
 Yalnız mağaza pod'larının log'ları listelenir.
+
+![Kibana Discover sayfasında novashop log'ları](images/13-kibana-discover.png)
 
 ---
 
@@ -429,6 +443,8 @@ Bir workflow yarıda kaldıysa nedeni düzeltip aynı işlemi yeniden çalışt�
 Açık bıraktığınız `port-forward` komutlarını `Ctrl+C` ile kapatın.
 
 **Actions > 01 - EKS Altyapısı (Terraform) > Run workflow** formunda işlem `(1)` alanında `destroy` seçin ve **Run workflow** `(2)` düğmesine basın. Workflow önce Ingress'leri ve ALB'yi, sonra cluster'ı, VPC'yi ve ECR'ı siler.
+
+![Destroy çalıştırma formu](images/14-destroy-formu.png)
 
 Çalışma yeşil bitince cluster kalmadığını kontrol edin:
 
