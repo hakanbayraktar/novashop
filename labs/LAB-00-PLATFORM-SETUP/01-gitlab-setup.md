@@ -93,7 +93,7 @@ docker compose up -d
 ```
 
 > [!NOTE]
-> GitLab ilk başlatıldığında PostgreSQL veritabanı şemalarını ve yapılandırmasını tamamlaması **2-3 dakika** sürer. Başlatma sürecini takip etmek için:
+> GitLab ilk başlatıldığında PostgreSQL veritabanı şemalarını ve yapılandırmasını tamamlaması 2 vCPU'lu bir sunucuda yaklaşık **8 dakika** sürer. Başlatma sürecini takip etmek için:
 > ```bash
 > docker logs -f gitlab-ce
 > ```
