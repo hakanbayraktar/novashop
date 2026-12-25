@@ -5,10 +5,22 @@ kind: ClusterConfig
 metadata:
   name: novashop-eks
   region: us-east-1
-  version: "1.29"
+  version: "1.37"
+
+vpc:
+  clusterEndpoints:
+    publicAccess: true
+    privateAccess: true
+  publicAccessCIDRs:
+    - "<SUNUCU_IP>/32" # API Server yalnız komutları çalıştırdığınız makineye açılır
 
 iam:
   withOIDC: true # IRSA (IAM Roles for Service Accounts) desteğini otomatik açar
+
+addons:
+  # Prefix delegation, t3.medium node'un Pod sınırını 17'den 110'a çıkarır
+  - name: vpc-cni
+    configurationValues: '{"env":{"ENABLE_PREFIX_DELEGATION":"true"}}'
 
 managedNodeGroups:
   - name: novashop-workers

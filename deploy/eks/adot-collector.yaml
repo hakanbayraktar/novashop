@@ -1,12 +1,13 @@
 # NovaShop — AWS Distro for OpenTelemetry (ADOT) Collector DaemonSet Tanımı
-apiVersion: opentelemetry.io/v1alpha1
+apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
   name: adot-collector
   namespace: novashop
 spec:
   mode: daemonset
-  config: |
+  serviceAccount: adot-collector # X-Ray ve CloudWatch yazma yetkili IRSA hesabı
+  config:
     receivers:
       otlp:
         protocols:

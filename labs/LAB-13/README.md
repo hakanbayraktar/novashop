@@ -1,14 +1,14 @@
-# LAB-13-EKS-ENTERPRISE — Kurumsal Kubernetes: AWS EKS, RDS, Argo CD, ADOT ve Güvenilirlik Yönetimi
+# LAB-13-EKS-ENTERPRISE — Kurumsal Kubernetes: AWS EKS, Argo CD, ADOT ve Güvenilirlik Yönetimi
 
 | Seviye | Profil / Araçlar | Açık Portlar |
 |---|---|---|
-| İleri | AWS EKS, IRSA, eksctl, Argo CD, ADOT | 80/443 (ALB), 3306 (RDS Private) |
+| İleri | AWS EKS 1.37, eksctl 0.234.0, IRSA, Argo CD v3.6.7, cert-manager v1.22.0, ADOT | 8080 ve 4318 (yalnız `kubectl port-forward`) |
 
 ---
 
 ### Amaç
 
-AWS üzerinde yönetilen kurumsal Kubernetes servisi olan Amazon EKS (Elastic Kubernetes Service) kümesi kurmak; IRSA (IAM Roles for Service Accounts) ile pods-level AWS yetkilendirmesi uygulamak, NovaShop mikroservislerini Argo CD GitOps ile dağıtmak, AWS Distro for OpenTelemetry (ADOT) ve CloudWatch/X-Ray ile izlemek ve kontrollü bir kesinti/kurtarma (disaster recovery) senaryosunu doğruladıktan sonra sıfır maliyetle eksiksiz temizlik yapmak.
+AWS üzerinde yönetilen kurumsal Kubernetes servisi olan Amazon EKS (Elastic Kubernetes Service) kümesi kurmak; IRSA (IAM Roles for Service Accounts) ile pods-level AWS yetkilendirmesi uygulamak, NovaShop mikroservislerini Argo CD GitOps ile dağıtmak, AWS Distro for OpenTelemetry (ADOT) ile X-Ray'e trace göndermek ve kontrollü bir kesinti/kurtarma (disaster recovery) senaryosunu doğruladıktan sonra sıfır maliyetle eksiksiz temizlik yapmak.
 
 ---
 
@@ -16,7 +16,6 @@ AWS üzerinde yönetilen kurumsal Kubernetes servisi olan Amazon EKS (Elastic Ku
 
 - Yönetilen Kubernetes mimarisini (Amazon EKS Control-Plane ve Managed Node Groups) kavramak.
 - Kalıcı AWS anahtarları yerine **IRSA (IAM Roles for Service Accounts)** ile pod bazlı en az ayrıcalıklı IAM yetkilendirmesi kurmak.
-- EKS üzerinde çalışan Catalog podunun private subnet'teki RDS MySQL veritabanına güvenli erişimini yapılandırmak.
 - Argo CD ile EKS kümesine otomatik GitOps dağıtımı yapmak.
 - AWS Distro for OpenTelemetry (ADOT) ile dağıtık izleme ve metrikleri toplamak.
 - AWS EKS maliyet tuzaklarından kaçınmak ve lab sonrası tüm kaynakları eksiksiz imha etmek (Cost Discipline).
@@ -26,7 +25,7 @@ AWS üzerinde yönetilen kurumsal Kubernetes servisi olan Amazon EKS (Elastic Ku
 ### Ön koşullar
 
 - **Önceki Lablar:** [LAB-06](../LAB-06/README.md), [LAB-09](../LAB-09/README.md) ve [LAB-12](../LAB-12/README.md) tamamlanmış olmalıdır.
-- **Yüklü Araçlar:** `aws` CLI v2, `kubectl` v1.28+, `eksctl` v0.160+, `helm` v3.12+.
+- **Yüklü Araçlar:** `aws` CLI v2 (`aws configure` yapılmış), `kubectl` v1.36+, `helm` v3.12+. `eksctl` 1. adımda kurulur.
 - **AWS İzinleri:** EKS, CloudFormation, EC2, IAM, VPC oluşturma yetkileri.
 
 > [!CAUTION]
@@ -39,21 +38,16 @@ AWS üzerinde yönetilen kurumsal Kubernetes servisi olan Amazon EKS (Elastic Ku
 
 ```mermaid
 graph TD
-    Client([Kullanıcı / Tarayıcı]) -->|HTTPS :443| ALB[AWS Application Load Balancer]
+    Client([Komutları çalıştırdığınız makine]) -->|kubectl port-forward :8080| UI_Service
 
     subgraph AWS Cloud us-east-1
         subgraph Amazon EKS Cluster novashop-eks
-            ALB --> IngressController[AWS Load Balancer Controller]
-            IngressController --> UI_Service[Service: novashop-ui]
-            UI_Service --> UI_Pod[Pod: novashop-ui]
-            UI_Pod --> Catalog_Pod[Pod: novashop-catalog<br/>IRSA IAM Rolü Yetkili]
-            
-            ADOT[ADOT Collector DaemonSet] -.->|Traces & Metrics| XRay[AWS X-Ray / CloudWatch]
+            UI_Service[Service: novashop-ui] --> UI_Pod[Pod: novashop-ui]
+            UI_Pod --> Catalog_Pod[Pod: novashop-catalog<br/>ServiceAccount: IRSA]
+            ArgoCD[Argo CD] -->|Helm chart| UI_Pod
+            UI_Pod ~~~ ADOT[ADOT Collector DaemonSet<br/>ServiceAccount: IRSA]
         end
-
-        subgraph Private Subnet Group
-            Catalog_Pod -->|MySQL :3306 TLS| RDS[(RDS MySQL 8.0 Single-AZ)]
-        end
+        ADOT -->|Trace| XRay[AWS X-Ray]
     end
 ```
 
@@ -65,79 +59,112 @@ graph TD
 |---|---|---|
 | `<EKS_CLUSTER_NAME>` | EKS küme adı | `novashop-eks` |
 | `<AWS_REGION>` | AWS çalışma bölgesi | `us-east-1` |
-| `<AWS_ACCOUNT_ID>` | 12 haneli AWS hesap numarası | `123456789012` |
 
 ---
 
 ### Adımlar
 
-#### 1. `eksctl` ile EKS Kümesini Başlatma
+#### 1. Proje Klasörüne Geçme ve `eksctl` Kurulumu
 
-Küme konfigürasyon dosyasını (`eks-cluster.yaml`) oluşturun:
-
-```yaml
-apiVersion: eksctl.io/v1alpha5
-kind: ClusterConfig
-
-metadata:
-  name: novashop-eks
-  region: us-east-1
-  version: "1.28"
-
-iam:
-  withOIDC: true
-
-managedNodeGroups:
-  - name: novashop-workers
-    instanceType: t3.medium
-    desiredCapacity: 2
-    minSize: 1
-    maxSize: 3
-    volumeSize: 20
-    privateNetworking: true
+```bash
+cd ~/novashop
 ```
 
-**Kümeyi Oluşturma:**
+`eksctl` paketini indirin:
+
+```bash
+curl -sLO https://github.com/eksctl-io/eksctl/releases/download/v0.234.0/eksctl_Linux_amd64.tar.gz
+```
+
+`/usr/local/bin` içine açın:
+
+```bash
+sudo tar -xzf eksctl_Linux_amd64.tar.gz -C /usr/local/bin eksctl
+```
+
+İndirdiğiniz arşivi silin:
+
+```bash
+rm eksctl_Linux_amd64.tar.gz
+```
+
+```bash
+eksctl version
+```
+*Beklenen çıktı:* `0.234.0`
+
+---
+
+#### 2. `eksctl` ile EKS Kümesini Başlatma
+
+Küme dosyasının kopyasını alın:
+
+```bash
+cp deploy/eks/eksctl-cluster-config.yaml eks-cluster.yaml
+```
+
+API Server'ı yalnız kendi makinenize açmak için IP adresinizi dosyaya yazın:
+
+```bash
+sed -i "s/<SUNUCU_IP>/$(curl -s https://checkip.amazonaws.com)/" eks-cluster.yaml
+```
+
+```bash
+cat eks-cluster.yaml
+```
+*Açıklama:* 2 adet `t3.medium` node private subnet'te açılır ve tek NAT Gateway kullanılır. `ENABLE_PREFIX_DELEGATION` olmadan bir `t3.medium` node en fazla 17 Pod alır; bu labın Pod'ları 5. adımdaki drain sırasında tek node'a sığmaz.
+
+Kümeyi oluşturun:
+
 ```bash
 eksctl create cluster -f eks-cluster.yaml
 ```
-*Açıklama:* CloudFormation üzerinden VPC, EKS Control-Plane ve 2 adet worker node başlatır (yaklaşık 12-15 dakika).  
-*Beklenen çıktı:* `[✓]  EKS cluster "novashop-eks" in "us-east-1" region is ready`.
-
----
-
-#### 2. IRSA (IAM Roles for Service Accounts) Kurulumu
-
-Pod'ların AWS kaynaklarına (RDS, S3, Secrets Manager) erişebilmesi için pod seviyesinde IAM yetkilendirmesi tanımlayın:
+*Açıklama:* CloudFormation VPC, control plane ve node group oluşturur (15–20 dakika).  
+*Beklenen çıktı:* `EKS cluster "novashop-eks" in "us-east-1" region is ready`
 
 ```bash
-# EKS kümesi için OIDC sağlayıcısını etkinleştir
-eksctl utils associate-iam-oidc-provider --cluster novashop-eks --approve
-
-# Catalog servisi için IAM rolü ve ServiceAccount oluştur
-eksctl create iamserviceaccount \
-  --name novashop-catalog-sa \
-  --namespace novashop \
-  --cluster novashop-eks \
-  --attach-policy-arn arn:aws:iam::aws:policy/AmazonRDSReadOnlyAccess \
-  --approve
+kubectl get nodes
 ```
-*Açıklama:* Bu sayede pod içine kalıcı AWS Access Key koyma ihtiyacı tamamen ortadan kalkar; pod geçici AWS STS token'ı ile çalışır.
+*Beklenen çıktı:* `Ready` durumunda 2 node.
 
 ---
 
-#### 3. Argo CD ile EKS Kümesine Dağıtım
+#### 3. IRSA (IAM Roles for Service Accounts) Kurulumu
 
-EKS kümesi üzerine Argo CD operatörünü kurun ve GitOps boru hattını bağlayın:
+Pod'ların AWS API'lerine kalıcı access key olmadan erişmesi için IAM rolünü ServiceAccount'a bağlayın.
+
+OIDC sağlayıcısını etkinleştirin (küme dosyasında açık olduğu için "already associated" yazar):
+
+```bash
+eksctl utils associate-iam-oidc-provider --cluster novashop-eks --region us-east-1 --approve
+```
+
+Catalog servisi için IAM rolü ve ServiceAccount oluşturun:
+
+```bash
+eksctl create iamserviceaccount --name novashop-catalog-sa --namespace novashop --cluster novashop-eks --region us-east-1 --attach-policy-arn arn:aws:iam::aws:policy/AmazonRDSReadOnlyAccess --approve
+```
+
+---
+
+#### 4. Argo CD ile EKS Kümesine Dağıtım
 
 ```bash
 kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+```
 
+Argo CD'yi kurun (`ApplicationSet` CRD'si büyük olduğu için `--server-side` gerekir):
+
+```bash
+kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+```
+
+```bash
 kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
 ```
 
-**NovaShop EKS Application Tanımı:**
+NovaShop Application tanımını uygulayın:
+
 ```bash
 kubectl apply -f - << 'EOF'
 apiVersion: argoproj.io/v1alpha1
@@ -151,6 +178,8 @@ spec:
     repoURL: https://github.com/hakanbayraktar/novashop.git
     targetRevision: HEAD
     path: charts/novashop
+    helm:
+      releaseName: novashop
   destination:
     server: https://kubernetes.default.svc
     namespace: novashop
@@ -160,55 +189,213 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+EOF
+```
+*Açıklama:* `releaseName: novashop`, kaynakların `novashop-ui`, `novashop-catalog` adıyla oluşmasını sağlar. `ignoreDifferences`, HPA'nın değiştirdiği replika sayısını Argo CD'nin geri almasını önler.
+
+```bash
+kubectl get application -n argocd
+```
+*Beklenen çıktı:* Birkaç dakika içinde `Synced` ve `Healthy`.
+
+<details><summary><strong>İsteğe bağlı: Argo CD repoya erişemiyorsa chart'ı helm ile kurun</strong></summary>
+
+`SYNC STATUS` alanı `Unknown` kalıyorsa aynı chart'ı yerel klasörden uygulayın:
+
+```bash
+helm template novashop charts/novashop -n novashop | kubectl apply -n novashop -f -
+```
+
+</details>
+
+Deployment'ların hazır olmasını bekleyin:
+
+```bash
+kubectl wait --for=condition=available --timeout=300s deployment --all -n novashop
+```
+
+Catalog Pod'unu IRSA ServiceAccount'u ile çalıştırın:
+
+```bash
+kubectl set serviceaccount deployment novashop-catalog novashop-catalog-sa -n novashop
+```
+
+```bash
+kubectl rollout status deployment/novashop-catalog -n novashop
+```
+
+Rol ARN'inin Pod'a geldiğini kontrol edin:
+
+```bash
+kubectl get pod -n novashop -l app.kubernetes.io/component=catalog -o jsonpath="{.items[*].spec.containers[0].env[?(@.name=='AWS_ROLE_ARN')].value}"
+```
+*Beklenen çıktı:* `arn:aws:iam::<AWS_ACCOUNT_ID>:role/eksctl-novashop-eks-addon-iamserviceaccount-...`
+
+İkinci bir terminalde mağazayı `port-forward` ile açın:
+
+```bash
+kubectl port-forward -n novashop svc/novashop-ui 8080:8080
+```
+
+İlk terminale dönüp sayfa başlığını kontrol edin:
+
+```bash
+curl -s http://localhost:8080/home | grep -o "<title>[^<]*</title>"
+```
+*Beklenen çıktı:* `<title>Demo Store</title>`. İkinci terminaldeki `port-forward` komutunu `Ctrl+C` ile durdurun.
+
+---
+
+#### 5. AWS Distro for OpenTelemetry (ADOT) ile İzleme
+
+ADOT eklentisi cert-manager ister. cert-manager'ı kurun:
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.22.0/cert-manager.yaml
+```
+
+```bash
+kubectl wait --for=condition=available --timeout=300s deployment --all -n cert-manager
+```
+
+ADOT eklentisini ekleyin:
+
+```bash
+aws eks create-addon --cluster-name novashop-eks --addon-name adot --region us-east-1
+```
+
+```bash
+aws eks wait addon-active --cluster-name novashop-eks --addon-name adot --region us-east-1
+```
+
+Eklenti yalnız OpenTelemetry Operator'ü kurar. Collector için X-Ray ve CloudWatch yazma yetkili bir ServiceAccount oluşturun:
+
+```bash
+eksctl create iamserviceaccount --name adot-collector --namespace novashop --cluster novashop-eks --region us-east-1 --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy --approve
+```
+
+```bash
+cat deploy/eks/adot-collector.yaml
+```
+
+```bash
+kubectl apply -f deploy/eks/adot-collector.yaml
+```
+
+```bash
+kubectl rollout status daemonset/adot-collector-collector -n novashop
+```
+
+İkinci bir terminalde Collector'ın OTLP portunu açın:
+
+```bash
+kubectl port-forward -n novashop svc/adot-collector-collector 4318:4318
+```
+
+NovaShop image'ları bu kurulumda trace göndermez. Yolu denemek için ilk terminalde bir test trace'i hazırlayın:
+
+```bash
+TRACE_ID=$(printf "%08x" $(date +%s))$(openssl rand -hex 12)
+```
+
+```bash
+NOW=$(date +%s)
+```
+
+```bash
+cat > trace.json << EOF
+{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"novashop-test"}}]},"scopeSpans":[{"spans":[{"traceId":"${TRACE_ID}","spanId":"1111111111111111","name":"test-istegi","kind":2,"startTimeUnixNano":"${NOW}000000000","endTimeUnixNano":"${NOW}500000000"}]}]}]}
 EOF
 ```
 
----
-
-#### 4. AWS Distro for OpenTelemetry (ADOT) ile İzleme
-
-EKS üzerinde ADOT EKS Eklentisini (Add-on) kurun:
+Trace'i Collector'a gönderin:
 
 ```bash
-aws eks create-addon \
-  --cluster-name novashop-eks \
-  --addon-name adot \
-  --region <AWS_REGION>
+curl -s -X POST http://localhost:4318/v1/traces -H "Content-Type: application/json" -d @trace.json
 ```
-*Açıklama:* Pod'ların telemetri verilerini (istek sayıları, gecikmeler, hatalar) doğrudan AWS X-Ray ve CloudWatch Container Insights panellerine aktarır.
+*Beklenen çıktı:* `{"partialSuccess":{}}`
+
+Bir dakika kadar sonra trace'i X-Ray'den okuyun. Liste boşsa komutu yeniden çalıştırın:
+
+```bash
+aws xray batch-get-traces --trace-ids "1-${TRACE_ID:0:8}-${TRACE_ID:8}" --region us-east-1 --query "Traces[].Id"
+```
+*Beklenen çıktı:* `1-...` ile başlayan trace kimliği. İkinci terminaldeki `port-forward` komutunu `Ctrl+C` ile durdurun.
 
 ---
 
-#### 5. Güvenilirlik ve Kurtarma Testi (Pod Eviction & Drain)
+#### 6. Horizontal Pod Autoscaler (HPA)
 
-Bir worker node arızalandığında Kubernetes'in iş yükünü diğer düğüme kesintisiz aktardığını test edin:
+UI servisini CPU kullanımına göre 2–6 replika arasında ölçekleyin:
 
 ```bash
-# 1. Düğümleri listele
+kubectl autoscale deployment novashop-ui -n novashop --cpu=50% --min=2 --max=6
+```
+
+```bash
+kubectl wait --for=condition=ScalingActive --timeout=180s hpa/novashop-ui -n novashop
+```
+
+```bash
+kubectl get hpa -n novashop
+```
+*Beklenen çıktı:* `MINPODS 2`, `MAXPODS 6` ve CPU yüzdesi.
+
+```bash
+kubectl rollout status deployment/novashop-ui -n novashop
+```
+
+---
+
+#### 7. Güvenilirlik ve Kurtarma Testi (Pod Eviction & Drain)
+
+Bir node bakıma alındığında Pod'ların diğer node'a taşındığını test edin.
+
+İlk node'un adını alın:
+
+```bash
 NODE_NAME=$(kubectl get nodes -l eks.amazonaws.com/nodegroup=novashop-workers -o jsonpath="{.items[0].metadata.name}")
+```
 
-# 2. Düğümü bakıma al ve podları tahliye et (Drain)
+Node'u boşaltın:
+
+```bash
 kubectl drain $NODE_NAME --ignore-daemonsets --delete-emptydir-data
+```
 
-# 3. Podların diğer düğümde yeniden başladığını izle
+```bash
+kubectl wait --for=condition=available --timeout=300s deployment --all -n novashop
+```
+
+```bash
 kubectl get pods -n novashop -o wide
 ```
-*Beklenen çıktı:* Pod'lar ikinci düğümde `Running` durumuna geçer; kullanıcı trafiğinde kesinti yaşanmaz.
+*Beklenen çıktı:* Deployment Pod'larının tamamı diğer node'da `Running`. `adot-collector` DaemonSet Pod'u iki node'da da kalır. Tek replikalı servisler taşınırken kısa süre erişilemez.
+
+Node'u yeniden kullanıma açın:
+
+```bash
+kubectl uncordon $NODE_NAME
+```
 
 ---
 
-#### 6. Otomatik Laboratuvar Doğrulama Betiğini Çalıştırma
-
-EKS küme durumunu, IRSA ServiceAccount tanımlarını ve temizlik gereksinimlerini otomatik test betiği ile doğrulayın:
+#### 8. Otomatik Laboratuvar Doğrulama Betiğini Çalıştırma
 
 ```bash
-bash scripts/verify/verify-lab-13.sh novashop-eks <AWS_REGION>
+bash scripts/verify/verify-lab-13.sh novashop-eks us-east-1
 ```
 *Beklenen çıktı:*
 ```text
-=== [LAB-13] Amazon EKS Doğrulama Başlatılıyor (novashop-eks / <AWS_REGION>) ===
+=== [LAB-13] Amazon EKS Doğrulama Başlatılıyor (novashop-eks / us-east-1) ===
 ✅ EKS kümesi aktif durumda: novashop-eks
-✅ IRSA IAM Rol anotasyonu bulundu: arn:aws:iam:...
+✅ IRSA IAM Rol anotasyonu bulundu: arn:aws:iam::...
 === [LAB-13] Amazon EKS Doğrulama Tamamlandı ===
 ```
 
@@ -240,28 +427,29 @@ bash scripts/verify/verify-lab-13.sh novashop-eks <AWS_REGION>
 ### Cleanup / Rollback (Zorunlu ve Acil)
 
 > [!CAUTION]
-> Faturanıza gereksiz maliyet yansımaması için lab bitiminde aşağıdaki komutları derhal çalıştırın:
+> Faturanıza gereksiz maliyet yansımaması için lab bitiminde aşağıdaki komutları derhal çalıştırın.
+
+Argo CD uygulamasını silin:
 
 ```bash
-# 1. Argo CD uygulamasını ve isim alanlarını sil
-kubectl delete application novashop-eks-app -n argocd 2>/dev/null || true
-kubectl delete namespace novashop argocd 2>/dev/null || true
-
-# 2. EKS Kümesini ve tüm bağımlı kaynakları tamamen yok et
-eksctl delete cluster -f eks-cluster.yaml --wait
-
-# 3. Kalan CloudFormation stack'i olup olmadığını teyit et
-aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE \
-  --query 'StackSummaries[?contains(StackName, `novashop-eks`)].StackName' --output text
+kubectl delete application novashop-eks-app -n argocd
 ```
-*Beklenen çıktı:* Sıfır aktif kaynak kalmalıdır.
 
----
+Kümeyi, node group'u, VPC'yi, IRSA rollerini ve OIDC sağlayıcısını silin (yaklaşık 15 dakika):
 
-### Pratik Uygulama Görevi
+```bash
+eksctl delete cluster -f eks-cluster.yaml --disable-nodegroup-eviction --wait
+```
 
-1. EKS kümesinde Horizontal Pod Autoscaler (HPA) tanımlayın:
-   ```bash
-   kubectl autoscale deployment novashop-ui -n novashop --cpu-percent=50 --min=2 --max=6
-   ```
-2. HPA durumunu `kubectl get hpa -n novashop` ile görüntüleyin.
+Kalan CloudFormation stack'i olmadığını kontrol edin:
+
+```bash
+aws cloudformation list-stacks --region us-east-1 --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE DELETE_FAILED --query 'StackSummaries[?contains(StackName, `novashop-eks`)].StackName' --output text
+```
+*Beklenen çıktı:* Boş.
+
+Labda oluşturduğunuz dosyaları silin:
+
+```bash
+rm eks-cluster.yaml trace.json
+```

@@ -3,7 +3,7 @@
 set -e
 
 CLUSTER_NAME="${1:-novashop-eks}"
-AWS_REGION="${2:-eu-central-1}"
+AWS_REGION="${2:-us-east-1}"
 
 echo "=== [LAB-13] Amazon EKS Doğrulama Başlatılıyor ($CLUSTER_NAME / $AWS_REGION) ==="
 
