@@ -375,6 +375,8 @@ Komutu uzak bir sunucuda çalıştırıyorsanız kendi bilgisayarınızdan o sun
 
 Soldan **Dashboards** `(1)` sayfasını ve **NovaShop** `(2)` klasörünü açın. Üç panel hazır gelir.
 
+![NovaShop klasöründeki hazır paneller](images/10-grafana-paneller.png)
+
 | Panel | Ne gösterir |
 |---|---|
 | **Kubernetes — EKS Cluster & Node Metrics** | Node sayısı, toplam CPU ve RAM, node başına kullanım, aktif alarm sayısı |
@@ -382,6 +384,8 @@ Soldan **Dashboards** `(1)` sayfasını ve **NovaShop** `(2)` klasörünü açı
 | **NovaShop — Microservices RED & Business Overview** | İstek hızı, hata oranı, yanıt süresi ve sipariş sayıları |
 
 **Kubernetes — EKS Cluster & Node Metrics** panelinde node sayısı `4` görünmelidir.
+
+![Cluster ve node paneli](images/11-grafana-cluster.png)
 
 ### 11. Prometheus alarm kurallarına bakın
 
