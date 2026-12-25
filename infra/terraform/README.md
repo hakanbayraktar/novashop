@@ -5,7 +5,7 @@ Bu dizin, NovaShop eğitim ortamı için AWS VPC, iki kullanılabilirlik alanın
 ## Oluşturulan kaynaklar
 
 - İki public ve iki private subnet, Internet Gateway ve maliyeti azaltmak için tek NAT Gateway
-- EKS `managed node group` (varsayılan iki `t3.small` node)
+- EKS `managed node group` (varsayılan dört `t3.medium` node)
 - Private ve immutable `novashop-ui` ECR deposu; push sonrası image taraması
 - EKS OIDC/IRSA ve AWS Load Balancer Controller Helm kurulumu
 - ALB için gerekli subnet etiketleri
@@ -81,7 +81,7 @@ flowchart LR
 - **Tetikleme:** `workflow_dispatch` üzerinden `action: apply`.
 - **Otomatik Yapılanlar:**
   - AWS VPC (2 Public, 2 Private Subnet, Tek NAT Gateway).
-  - EKS Cluster (Kubernetes v1.37.1) ve Managed Node Group (4 x `t3.small`).
+  - EKS Cluster (Kubernetes v1.37.1) ve Managed Node Group (4 x `t3.medium`).
   - Pod kapasitesini node başına 11'den 44'e çıkaran **VPC-CNI Prefix Delegation** (`ENABLE_PREFIX_DELEGATION=true`).
   - EKS Eklentileri: `vpc-cni`, `kube-proxy`, `coredns`, `eks-pod-identity-agent`, `metrics-server`.
   - **AWS Load Balancer Controller** (IAM Rolü, Politika ve Helm Release otomatik kurulur).
@@ -102,8 +102,8 @@ flowchart LR
   - `logging` ve `monitoring` namespace'lerini açar.
   - **Elastic Stack 9 (ELK 9):**
     - Elasticsearch 9.6.0 (StatefulSet, single-node, 350m heap, Hard PodAntiAffinity).
-    - Logstash 9.6.0 (Beats pipeline, 180m heap, Elasticsearch çıktısı).
-    - Fluent Bit 5.2.2 (Her node'da DaemonSet, container loglarını toplar ve Logstash'e iletir).
+    - Logstash 9.6.0 (Beats girişi hazırdır; bu kurulumda Fluent Bit onu kullanmaz).
+    - Fluent Bit 5.2.2 (Her node'da DaemonSet, container loglarını toplar ve doğrudan Elasticsearch'e yazar).
     - Kibana 9.6.0 (768m old-space-size, Elasticsearch bağlantısı, Hard PodAntiAffinity).
   - **Prometheus & Grafana:**
     - Prometheus (K8s node, cadvisor ve servis metriklerini toplar).

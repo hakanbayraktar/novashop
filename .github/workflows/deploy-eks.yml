@@ -87,6 +87,12 @@ jobs:
           fi
       - name: HTTPS sertifikası (ACM, *.alan adı)
         run: |
+          # Cloudflare bilgisi yoksa mağaza yalnız HTTP ile, ALB adresinden açılır
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
+            echo "{}" > /tmp/https-values.yaml
+            echo "::notice::Cloudflare secret'ları yok; HTTPS ve alan adı atlandı."
+            exit 0
+          fi
           ARN=$(scripts/ensure-acm-certificate.sh | tail -n1)
           cat > /tmp/https-values.yaml <<EOF
           ingress:
@@ -104,6 +110,7 @@ jobs:
             --namespace novashop --create-namespace \
             --values charts/novashop/values-eks.yaml \
             --values /tmp/https-values.yaml \
+            --set "ingress.hosts[0].host=novashop1.$BASE_DOMAIN" \
             --set ui.image.repository="$ECR_REGISTRY/$ECR_REPOSITORY" \
             --set ui.image.tag="$IMAGE_TAG" \
             --wait --timeout 10m

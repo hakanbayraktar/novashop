@@ -55,6 +55,10 @@ jobs:
       - name: HTTPS sertifikası (ACM, *.alan adı)
         if: (inputs.action || 'apply') == 'apply'
         run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ZONE_ID" ]; then
+            echo "::notice::Cloudflare secret'ları yok; HTTPS ve alan adı atlandı."
+            exit 0
+          fi
           ARN=$(scripts/ensure-acm-certificate.sh | tail -n1)
           echo "CERT_ARN=$ARN" >> "$GITHUB_ENV"
 
@@ -68,6 +72,11 @@ jobs:
           kubectl apply -f infra/monitoring/04-fluent-bit.yaml
           kubectl apply -f infra/monitoring/05-prometheus.yaml
           kubectl apply -f infra/monitoring/06-grafana.yaml
+          sed -i "s|\.devopsatolyesi\.com|.$BASE_DOMAIN|" infra/monitoring/07-shared-ingress.yaml
+          if [ -z "${CERT_ARN:-}" ]; then
+            kubectl apply -f infra/monitoring/07-shared-ingress.yaml
+            exit 0
+          fi
           # ALB'ye HTTP'nin yanında HTTPS (443) dinleyicisi ve ACM sertifikası
           sed -e "s|listen-ports: '\[{\"HTTP\": 80}\]'|listen-ports: '[{\"HTTP\": 80}, {\"HTTPS\": 443}]'\n    alb.ingress.kubernetes.io/certificate-arn: $CERT_ARN|" \
             infra/monitoring/07-shared-ingress.yaml > /tmp/07-shared-ingress.yaml
@@ -157,6 +166,15 @@ jobs:
       - name: Özet ve Erişim Linkleri
         if: (inputs.action || 'apply') == 'apply'
         run: |
+          if [ -z "${CERT_ARN:-}" ]; then
+            cat <<EOF >> "$GITHUB_STEP_SUMMARY"
+          ## NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
+
+          - **NovaShop:** [http://$ALB_HOST](http://$ALB_HOST)
+          - Grafana, Kibana ve Prometheus: LAB-15 README'sindeki \`kubectl port-forward\` komutları
+          EOF
+            exit 0
+          fi
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
           ## 🚀 NovaShop Monitoring ve Logging Dağıtımı Tamamlandı
 
