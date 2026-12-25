@@ -50,7 +50,7 @@ jobs:
             echo "Güvenlik grubu oluşturuluyor..."
             SG_ID=$(aws ec2 create-security-group \
               --group-name "novashop-web-sg" \
-              --description "NovaShop Web ve SSH Güvenlik Grubu" \
+              --description "NovaShop web ve SSH security group" \
               --vpc-id "$VPC_ID" \
               --output text --query 'GroupId')
             
