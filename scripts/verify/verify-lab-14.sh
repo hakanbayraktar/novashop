@@ -4,7 +4,7 @@ set -euo pipefail
 
 ALB_HOST="${1:-}"
 CLUSTER_NAME="${2:-novashop-ecs-cluster}"
-REGION="${3:-eu-central-1}"
+REGION="${3:-us-east-1}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 echo "=== [LAB-14] Amazon ECS Fargate ve ALB Doğrulama Başlatılıyor ==="
@@ -45,7 +45,7 @@ if [ -n "$ALB_HOST" ]; then
         echo "⚠️ UYARI: ALB http://${ALB_HOST}/actuator/health $HTTP_CODE döndü."
     fi
 else
-    echo "ℹ️ Canlı ALB testi için kullanım: $0 <ALB_DNS_NAME> (Örn: $0 novashop-alb-123456.eu-central-1.elb.amazonaws.com)"
+    echo "ℹ️ Canlı ALB testi için kullanım: $0 <ALB_DNS_NAME> (Örn: $0 novashop-alb-123456.us-east-1.elb.amazonaws.com)"
 fi
 
 # 5. AWS CLI ile Küme Kontrolü (Opsiyonel)

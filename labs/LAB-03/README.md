@@ -217,6 +217,10 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8888/favicon.ico
 > * **Model B (DNS + SSL):** `https://<SUBDOMAIN>-novashop.<DOMAIN_NAME>` (Nginx Ters Vekil yapılandırıldıysa)  
 > Web tarayıcınızdan yukarıdaki adreslerden biriyle NovaShop e-ticaret arayüzünü canlı olarak görüntüleyin.
 
+Sayfada **NovaShop DevOps Store** başlığı (1) görünmelidir:
+
+![Mağaza ana sayfası](images/01-magaza.png)
+
 ---
 
 #### Adım 9: Docker Compose Yaşam Döngüsü Yönetimi (CLI Deneyimi)

@@ -92,7 +92,37 @@ Aynı sayfada **Variables** sekmesine geçin ve `New repository variable` butonu
 
 #### 1. EC2 Altyapısını GitHub Actions ile Otomatik Kurma
 
-Sunucuyu AWS konsolunda elle kurmak yerine depoda hazır bulunan **`01 - AWS EC2 Altyapı Kurulumu (Infra Provisioning)`** iş akışını çalıştırın:
+GitHub yalnız `.github/workflows/` altındaki iş akışlarını çalıştırır. Bu labın iki iş akışını oraya kopyalayın:
+
+```bash
+cd ~/novashop
+```
+
+```bash
+cp labs/LAB-05/infra-workflow.yml .github/workflows/infra-ec2.yml
+```
+
+```bash
+cp labs/LAB-05/deploy-workflow.yml .github/workflows/deploy.yml
+```
+
+```bash
+git add .github/workflows/infra-ec2.yml .github/workflows/deploy.yml
+```
+
+```bash
+git commit -m "ci: EC2 iş akışlarını etkinleştir"
+```
+
+Kendi GitHub reponuza gönderin:
+
+```bash
+git push origin main
+```
+
+`deploy.yml` bu push ile bir kez kendiliğinden çalışır; `EC2_HOST` henüz tanımlı olmadığı için hata vermesi normaldir.
+
+Sunucuyu AWS konsolunda elle kurmak yerine **`01 - AWS EC2 Altyapı Kurulumu (Infra Provisioning)`** iş akışını çalıştırın:
 
 1. GitHub reponuzda **Actions** sekmesine tıklayın.
 2. Sol menüden **`01 - AWS EC2 Altyapı Kurulumu (Infra Provisioning)`** iş akışını seçin.

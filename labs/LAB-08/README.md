@@ -121,11 +121,26 @@ docker run --rm -v $(pwd):/src aquasec/trivy:0.77.0 fs --scanners secret --offli
 1. Web tarayıcısından SonarQube arayüzüne gidin:
    - **Model A:** `http://<SUNUCU_IP>:19000`
    - **Model B:** `https://${STUDENT_ID}-sonarqube.${DOMAIN_NAME}`
-2. Kullanıcı adı `admin` ve şifre `admin` ile giriş yapın. İlk girişte şifrenizi güncelleyin (örnek: `SonarSecure123!`).
-3. Sağ üstteki kullanıcı ikonuna tıklayın: **My Account > Security > Generate Token**.
-   - **Name:** `novashop-token`
-   - **Type:** `Global Analysis Token`
-   - **Generate** butonuna tıklayın ve üretilen tokeni kopyalayın:
+2. **Username** (1) alanına `admin`, **Password** (2) alanına `admin` yazıp **Log in** (3) deyin.
+
+![SonarQube giriş](images/01-sonar-giris.png)
+
+İlk girişte parolayı değiştirin: **Old Password** (4) `admin`, **Password** (5) ve **Confirm Password** (6) örnek `SonarSecure123!`, sonra **Update** (7).
+
+![Parola değiştirme](images/02-sonar-sifre.png)
+
+3. Sağ üstteki kullanıcı simgesine (1) tıklayıp **My account** (2) seçin.
+
+![Hesap menüsü](images/03-sonar-hesabim.png)
+
+**Security** sayfasında **Name** (3) `novashop-token`, **Type** (4) `Global Analysis Token` seçin, **Generate** (5).
+
+![Token üretme](images/04-sonar-token.png)
+
+Üretilen tokeni (6) kopyalayıp terminalde tanımlayın:
+
+![Token kopyalama](images/05-sonar-token-kopyala.png)
+
      ```bash
      export SONAR_TOKEN="<KOPYALANAN_TOKEN>"
      ```

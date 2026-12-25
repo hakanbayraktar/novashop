@@ -281,13 +281,17 @@ kubectl config set-context --current --namespace=novashop
    ```
    *Beklenen çıktı:*
    ```json
-   {"status":"UP"}
+   {"status":"UP","groups":["liveness","readiness"]}
    ```
 
    > **Tarayıcıdan İnceleme (Erişim Seçenekleri):**  
    > * **Model A (Doğrudan IP:Port — Standart & Varsayılan):** `http://<UBUNTU_IP>:30080` (DNS ve SSL gerektirmez)  
    > * **Model B (DNS + Wildcard SSL):** `https://<SUBDOMAIN>-k8s.<DOMAIN_NAME>` (Nginx Edge Proxy yapılandırıldıysa)  
    > Web tarayıcınızdan yukarıdaki adreslerden biriyle Kubernetes üzerindeki NovaShop mikroservisini canlı olarak görüntüleyin.
+
+   Sayfada **NovaShop DevOps Store** başlığı (1) görünmelidir:
+
+   ![Kind üzerindeki mağaza](images/01-magaza-kind.png)
 
 ---
 
@@ -360,8 +364,9 @@ helm uninstall novashop -n novashop
 # 2. Kind kümesini silin
 kind delete cluster --name novashop-cluster
 
-# 3. Kind geçici dizinini temizleyin
-rm -rf ~/kind
+# 3. Kind dizinini, values dosyasını ve log dizinlerini temizleyin
+rm -rf ~/kind ~/novashop/values-dev.yaml
+sudo rm -rf /var/log/containers /var/log/pods
 
 # 4. Yerel test imajlarını temizleyin (isteğe bağlı)
 docker rmi novashop-ui:v0.1.0 2>/dev/null || true

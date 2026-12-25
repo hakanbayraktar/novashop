@@ -82,28 +82,56 @@ graph TD
 
 #### 1. Terraform ile ECS Fargate ve ALB Altyapısını Başlatma
 
-NovaShop projesinin `terraform/` dizinine geçin ve ECS Fargate modülünü devreye alın:
+NovaShop projesinin `terraform/` dizinine geçin:
 
 ```bash
-cd novashop/terraform
+cd ~/novashop/terraform
+```
+
+Terraform sağlayıcılarını indirin:
+
+```bash
 terraform init
+```
+
+ECS servisini ve bağlı olduğu kaynakları planlayın:
+
+```bash
 terraform plan -target=aws_ecs_service.ui -out=ecsplan
+```
+
+Planı uygulayın:
+
+```bash
 terraform apply ecsplan
 ```
-*Açıklama:* VPC, ALB, Güvenlik Grupları, CloudWatch Log Grubu, ECS Task Definition ve 2 adet replikaya sahip Fargate servisini otomatik olarak ayağa kaldırır.  
+*Açıklama:* VPC, ALB, güvenlik grupları, CloudWatch log grubu, ECS task definition ve 2 replikalı Fargate servisi oluşturulur. `-target` kullanıldığı için Terraform "Resource targeting is in effect" uyarısı verir; bu beklenen bir uyarıdır.  
 *Beklenen çıktı:*
 ```text
-Apply complete! Resources: 9 added, 0 changed, 0 destroyed.
+Apply complete! Resources: 18 added, 0 changed, 0 destroyed.
 
 Outputs:
 alb_dns_name = "novashop-alb-xxxxxx.us-east-1.elb.amazonaws.com"
 ecs_cluster_name = "novashop-ecs-cluster"
 ecs_service_name = "novashop-ui-service"
+vpc_id = "vpc-xxxxxxxx"
+```
+
+Görevlerin hazır olmasını bekleyin (birkaç dakika sürebilir):
+
+```bash
+aws ecs wait services-stable --cluster novashop-ecs-cluster --services novashop-ui-service --region us-east-1
 ```
 
 ---
 
 #### 2. ECS Task Definition ve Non-Root Güvenlik Standartlarını İnceleme
+
+Proje köküne dönün:
+
+```bash
+cd ~/novashop
+```
 
 Fargate üzerinde çalışan görev tanımını (`deploy/ecs/task-definition-ui.json`) inceleyin:
 
@@ -114,7 +142,7 @@ cat deploy/ecs/task-definition-ui.json | jq '.containerDefinitions[0] | {name, i
 ```json
 {
   "name": "ui",
-  "image": "public.ecr.aws/aws-containers/retail-store-sample-ui:v1.6.2",
+  "image": "public.ecr.aws/aws-containers/retail-store-sample-ui:1.6.2",
   "user": "appuser",
   "portMappings": [
     {
@@ -133,10 +161,15 @@ cat deploy/ecs/task-definition-ui.json | jq '.containerDefinitions[0] | {name, i
 
 Fargate görevlerinin ALB arkasında sağlıklı (`healthy`) duruma geçtiğini teyit edin:
 
-```bash
-ALB_DNS=$(terraform output -raw alb_dns_name)
+ALB adresini değişkene alın:
 
-# 1. Spring Boot Actuator Sağlık Kontrolü
+```bash
+ALB_DNS=$(terraform -chdir=terraform output -raw alb_dns_name)
+```
+
+Spring Boot Actuator sağlık kontrolünü çağırın:
+
+```bash
 curl -s "http://${ALB_DNS}/actuator/health"
 ```
 *Beklenen çıktı:*
@@ -144,42 +177,74 @@ curl -s "http://${ALB_DNS}/actuator/health"
 {"status":"UP"}
 ```
 
+Mağaza sayfasının başlığını kontrol edin:
+
 ```bash
-# 2. NovaShop Marka Başlığı Kontrolü
-curl -s "http://${ALB_DNS}/" | grep -o "NovaShop DevOps Store"
+curl -s "http://${ALB_DNS}/home" | grep -o "<title>[^<]*</title>"
 ```
 *Beklenen çıktı:*
 ```text
-NovaShop DevOps Store
+<title>Demo Store</title>
 ```
+
+Aynı adresi tarayıcıda `http://<ALB_DNS_NAME>/home` olarak da açabilirsiniz.
 
 ---
 
 #### 4. CloudWatch Logs ve Container Insights İzleme
 
-Konteynerlerin çıktısını ve metriklerini AWS CLI ile sorgulayın:
+Container'ların çıktısını ve metriklerini AWS CLI ile sorgulayın.
+
+İlk log akışının adını listeleyin:
 
 ```bash
-# 1. CloudWatch günlük akışlarını listele
-aws logs describe-log-streams \
-  --log-group-name "/ecs/novashop-ui" \
-  --region <AWS_REGION> \
-  --query "logStreams[0].logStreamName" --output text
-
-# 2. Son günlükleri görüntüle
-STREAM_NAME=$(aws logs describe-log-streams --log-group-name "/ecs/novashop-ui" --region <AWS_REGION> --query "logStreams[0].logStreamName" --output text)
-aws logs get-log-events --log-group-name "/ecs/novashop-ui" --log-stream-name "$STREAM_NAME" --region <AWS_REGION> --limit 5
+aws logs describe-log-streams --log-group-name "/ecs/novashop-ui" --region us-east-1 --query "logStreams[0].logStreamName" --output text
 ```
+
+Akış adını değişkene alın:
+
+```bash
+STREAM_NAME=$(aws logs describe-log-streams --log-group-name "/ecs/novashop-ui" --region us-east-1 --query "logStreams[0].logStreamName" --output text)
+```
+
+Bu akıştan 5 log satırı okuyun:
+
+```bash
+aws logs get-log-events --log-group-name "/ecs/novashop-ui" --log-stream-name "$STREAM_NAME" --region us-east-1 --limit 5
+```
+
+Container Insights metrik adlarını listeleyin (metrikler birkaç dakika sonra görünür):
+
+```bash
+aws cloudwatch list-metrics --namespace ECS/ContainerInsights --region us-east-1 --dimensions Name=ClusterName,Value=novashop-ecs-cluster --query "Metrics[].MetricName" --output text
+```
+*Beklenen çıktı:* `CpuUtilized`, `MemoryUtilized`, `RunningTaskCount` gibi metrik adları.
 
 ---
 
 #### 5. GitHub Actions ile Otomatik ECS Dağıtımı
 
-Deponun `.github/workflows/novashop-ecs-ci.yml` iş akışı, koda yeni bir değişiklik geldiğinde ECS servisini otomatik günceller:
+`novashop-ecs-ci.yml` iş akışı `archive/github-actions/` klasöründe durur. GitHub yalnız `.github/workflows/` altındakileri çalıştırdığı için dosyayı oraya kopyalayın:
 
-1. Değişikliği `main` branch'ine commit edip push edin.
-2. GitHub Actions panelinde **NovaShop Amazon ECS Fargate CI/CD** akışının tetiklendiğini izleyin.
-3. ECS'in sıfır kesintiyle yeni görevleri ayağa kaldırıp eskileri tahliye ettiğini (Rolling Update) gözlemleyin.
+```bash
+cp archive/github-actions/novashop-ecs-ci.yml .github/workflows/
+```
+
+```bash
+git add .github/workflows/novashop-ecs-ci.yml
+```
+
+```bash
+git commit -m "ci: ECS iş akışını etkinleştir"
+```
+
+Kendi GitHub reponuza gönderin:
+
+```bash
+git push origin main
+```
+
+GitHub **Actions** sayfasında **NovaShop Amazon ECS Fargate CI/CD** akışını izleyin. Akış task definition JSON dosyalarını doğrular; dağıtım adımı simülasyondur, ECS servisini güncellemez.
 
 ---
 
@@ -199,8 +264,10 @@ bash scripts/verify/verify-lab-14.sh "$ALB_DNS"
 ✅ Task Definition JSON geçerli: task-definition-catalog.json
 ✅ Task Definition JSON geçerli: task-definition-ui.json
 ✅ GitHub Actions ECS CI/CD iş akışı mevcut (.github/workflows/novashop-ecs-ci.yml).
-4. Canlı ALB sağlık kontrolü test ediliyor...
+4. Canlı ALB sağlık kontrolü test ediliyor (<ALB_DNS_NAME>)...
 ✅ ALB üzerinden Actuator sağlık kontrolü başarılı (HTTP 200 OK).
+5. AWS CLI üzerinden ECS kümesi sorgulanıyor...
+✅ Amazon ECS kümesi aktif: novashop-ecs-cluster
 === [LAB-14] Amazon ECS Fargate Doğrulaması Başarılı (PASS) ===
 ```
 
@@ -229,18 +296,56 @@ bash scripts/verify/verify-lab-14.sh "$ALB_DNS"
 
 ---
 
-### Cleanup / Rollback
+### Pratik Uygulama Görevi
 
-Lab bittiğinde AWS faturasını durdurmak için oluşturulan kaynakları silin:
+`terraform/ecs.tf` içinde `desired_count` değerini `3` yapın:
 
 ```bash
-cd novashop/terraform
-terraform destroy -target=aws_ecs_service.ui -auto-approve
+sed -i "s/desired_count   = 2/desired_count   = 3/" ~/novashop/terraform/ecs.tf
 ```
+
+Değişikliği yalnız ECS servisi hedefiyle uygulayın:
+
+```bash
+terraform -chdir=$HOME/novashop/terraform apply -target=aws_ecs_service.ui -auto-approve
+```
+
+Servisin kararlı hale gelmesini bekleyin:
+
+```bash
+aws ecs wait services-stable --cluster novashop-ecs-cluster --services novashop-ui-service --region us-east-1
+```
+
+Çalışan görev sayısını kontrol edin:
+
+```bash
+aws ecs list-tasks --cluster novashop-ecs-cluster --region us-east-1 --query "length(taskArns)"
+```
+*Beklenen çıktı:* `3`
 
 ---
 
-### Pratik Uygulama Görevi
+### Cleanup / Rollback
 
-1. `terraform/ecs.tf` içinde `desired_count = 2` değerini `3` yaparak görevi güncelleyin ve `terraform apply` ile ölçekleyin.
-2. AWS konsolunda veya `aws ecs list-tasks` çıktısında 3 görevin de `RUNNING` durumunda olduğunu teyit edin.
+Lab bittiğinde AWS faturasını durdurmak için oluşturulan kaynakları silin.
+
+```bash
+cd ~/novashop/terraform
+```
+
+```bash
+terraform destroy -auto-approve
+```
+*Beklenen çıktı:* `Destroy complete!`. `-target=aws_ecs_service.ui` yalnız servisi siler; ALB ve VPC ücret yazmaya devam eder.
+
+Container Insights log grubunu Terraform değil ECS oluşturur; ayrıca silin:
+
+```bash
+aws logs delete-log-group --log-group-name /aws/ecs/containerinsights/novashop-ecs-cluster/performance --region us-east-1
+```
+
+Pratik görevde değiştirdiğiniz replika sayısını geri alın:
+
+```bash
+sed -i "s/desired_count   = 3/desired_count   = 2/" ecs.tf
+```

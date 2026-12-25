@@ -118,6 +118,9 @@ resource "aws_lb" "main" {
   security_groups    = [aws_security_group.alb_sg.id]
   subnets            = aws_subnet.public[*].id
 
+  # İnternete açık ALB, Internet Gateway olmadan oluşturulamaz
+  depends_on = [aws_internet_gateway.igw]
+
   tags = {
     Name = "novashop-alb"
   }
@@ -224,7 +227,12 @@ resource "aws_ecs_service" "ui" {
     container_port   = 8080
   }
 
-  depends_on = [aws_lb_listener.http]
+  # -target ile kurulumda da internet rotası ve image çekme yetkisi oluşsun
+  depends_on = [
+    aws_lb_listener.http,
+    aws_route_table_association.public,
+    aws_iam_role_policy_attachment.ecs_execution_policy,
+  ]
 
   tags = {
     Name = "novashop-ui-service"

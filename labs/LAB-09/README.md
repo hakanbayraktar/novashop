@@ -113,7 +113,9 @@ echo "Argo CD Admin Parolası: $ARGOCD_PASS"
 # Cockpit Nginx proxy ve doğrudan yerel erişim için port 18082'yi dinleyin:
 kubectl port-forward svc/argocd-server -n argocd 18082:443 --address 0.0.0.0 > /dev/null 2>&1 &
 ```
-Tarayıcınızdan `https://localhost:18082` veya `https://<SUNUCU_IP>:18082` adresine giderek kullanıcı adı `admin` ve yukarıdaki parola ile giriş yapın.
+Tarayıcınızdan `https://localhost:18082` veya `https://<SUNUCU_IP>:18082` adresine gidin. **Username** (1) alanına `admin`, **Password** (2) alanına yukarıdaki parolayı yazıp **Sign In** (3) deyin.
+
+![Argo CD girişi](images/01-argocd-giris.png)
 
 ##### Model B: DNS ve SSL ile Erişim
 Nginx ters vekili `18082` portunu dış dünyaya taşır:
@@ -136,7 +138,7 @@ Ardından hazır GitOps manifestosunu uygulayın:
 ```bash
 kubectl apply -f deploy/gitops/application.yaml
 ```
-```
+
 *Açıklama:*
 - `automated.selfHeal: true`: Canlı kümedeki manuel değişiklikleri otomatik olarak tespit edip Git deposundaki durumla ezer.
 - `automated.prune: true`: Git'ten silinen bir kaynağı canlı kümeden de otomatik siler.
@@ -163,7 +165,7 @@ novashop-ui-gitops    Synced        Healthy         ...
 Canlı kümede izinsiz bir manuel müdahale simüle edin (örneğin bir geliştirici `kubectl` ile replica sayısını değiştirsin):
 
 ```bash
-# 1. Manuel olarak replica sayısını 5'e çıkarın (Git'te 2 olarak tanımlıydı):
+# 1. Manuel olarak replica sayısını 5'e çıkarın (Git'te 1 olarak tanımlı):
 kubectl scale deployment novashop-ui -n novashop --replicas=5
 
 # 2. Canlı durumu anlık izleyin:
@@ -172,9 +174,9 @@ kubectl get deployment novashop-ui -n novashop
 *Beklenen çıktı (birkaç saniye içinde):*
 ```text
 NAME          READY   UP-TO-DATE   AVAILABLE   AGE
-novashop-ui   2/2     2            2           3m
+novashop-ui   1/1     1            1           3m
 ```
-*Açıklama:* Argo CD kümedeki sapmayı (Drift) derhal fark etmiş ve `selfHeal: true` kuralı gereğince replica sayısını zorla Git'te tanımlı olan `2` değerine geri döndürmüştür!
+*Açıklama:* Argo CD kümedeki sapmayı (Drift) derhal fark etmiş ve `selfHeal: true` kuralı gereğince replica sayısını zorla Git'te tanımlı olan `1` değerine geri döndürmüştür!
 
 ---
 
@@ -252,5 +254,5 @@ kubectl delete namespace argocd novashop
 
 ### Pratik Uygulama Görevi
 
-1. Git deposundaki `values.yaml` dosyasında `ui.replicaCount` değerini `2`'den `3`'e çıkarıp commit edin.
-2. Argo CD arayüzünde uygulamanın otomatik senkronize oluşunu ve pod sayısının 3'e yükseldiğini gözlemleyin.
+1. Git deposundaki `values.yaml` dosyasında `ui.replicaCount` değerini `1`'den `2`'ye çıkarıp commit edip push edin.
+2. Argo CD arayüzünde uygulamanın otomatik senkronize oluşunu ve UI pod sayısının 2'ye yükseldiğini gözlemleyin.

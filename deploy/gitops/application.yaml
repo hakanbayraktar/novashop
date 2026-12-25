@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: novashop-gitops
+  name: novashop-ui-gitops
   namespace: argocd
   labels:
     app.kubernetes.io/name: novashop
@@ -15,7 +15,7 @@ spec:
     targetRevision: HEAD
     path: charts/novashop
     helm:
-      releaseName: novashop-gitops
+      releaseName: novashop
       valueFiles:
         - values.yaml
   destination:
