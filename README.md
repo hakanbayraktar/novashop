@@ -93,7 +93,11 @@ Bu komut `/actuator/health`, NovaShop marka başlığı ve favicon için fail-fa
 
 ### 3. Tarayıcıda İnceleyin
 
-Tarayıcınızdan `http://localhost:19001` (veya `:8888`) adresini açın.
+Tarayıcınızdan `http://localhost:19001` (veya `:8888`) adresini açın. Uzak sunucuda 8888 portundaki adresi yazdırın:
+
+```bash
+echo "http://$(curl -s ifconfig.me):8888"
+```
 
 ### 4. Durdurun ve Temizleyin
 
