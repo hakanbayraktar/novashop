@@ -30,3 +30,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/part-of: novashop-devops-store
 {{- end }}
+
+{{/*
+Selector labels: bu release'e ait Service'leri bulur
+*/}}
+{{- define "novashop.selectorLabels" -}}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
